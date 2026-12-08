@@ -5,53 +5,268 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#10102b">
-  <title>Universe Bank | Your Financial Universe</title>
+  <title>Universe Bank | Enter Your Universe</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: Arial, sans-serif;
-      color: #fff;
+      margin: 0; min-height: 100vh; padding: 24px;
+      font-family: Arial, sans-serif; color: white;
       background: radial-gradient(circle at top, #482477, #171633 55%, #080d20);
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      text-align: center;
     }
-    main { max-width: 650px; }
-    .symbol { font-size: 64px; }
-    h1 { color: #f2ce75; font-size: clamp(38px, 8vw, 64px); }
-    p { color: #d7d2ec; line-height: 1.7; }
-    .worlds {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
-      margin-top: 30px;
+    main { max-width: 520px; margin: 35px auto; }
+    .brand { text-align: center; margin-bottom: 28px; }
+    .symbol { font-size: 48px; color: #f2ce75; }
+    h1 { color: #f2ce75; letter-spacing: 3px; margin: 8px 0; }
+    .subtitle { color: #d7d2ec; line-height: 1.6; }
+    .panel {
+      background: #17152eea; border: 1px solid #8c70b3;
+      border-radius: 20px; padding: 24px;
+      box-shadow: 0 15px 45px #0006;
     }
+    .tabs { display: flex; gap: 10px; margin-bottom: 22px; }
+    button {
+      cursor: pointer; border: 0; border-radius: 10px;
+      padding: 13px 16px; font-weight: bold;
+    }
+    .tab { flex: 1; color: #d7d2ec; background: #ffffff12; }
+    .tab.active, .primary {
+      color: #17112b;
+      background: linear-gradient(110deg, #d5b45d, #f5dfa0);
+    }
+    label { display: block; margin: 15px 0 7px; color: #e5d8f6; }
+    input {
+      width: 100%; padding: 14px; border-radius: 9px;
+      border: 1px solid #76608e; background: #0d1025;
+      color: white; font-size: 16px;
+    }
+    .primary { width: 100%; margin-top: 22px; font-size: 16px; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .message { min-height: 24px; margin-top: 15px; line-height: 1.5; }
+    .muted { color: #c4b8d8; font-size: 13px; line-height: 1.5; }
+    .worlds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
     .world {
-      border: 1px solid #aa8ad0;
-      border-radius: 14px;
-      padding: 18px 8px;
-      background: #ffffff10;
+      background: #ffffff10; border: 1px solid #8c70b3;
+      border-radius: 12px; padding: 18px 10px;
     }
-    footer { margin-top: 30px; color: #c4b8d8; font-size: 12px; }
+    .balance { color: #f2ce75; margin-top: 8px; font-size: 20px; }
+    .hidden { display: none; }
+    footer { text-align: center; color: #b9aacd; font-size: 11px; margin-top: 25px; }
   </style>
 </head>
 <body>
-  <main>
+<main>
+  <header class="brand">
     <div class="symbol">✦</div>
     <h1>UNIVERSE BANK</h1>
-    <p>Your money. Your imagination. Your universe.</p>
-    <p>Welcome to a new world of simulated banking, abundance,
-       shopping, and financial discovery.</p>
-    <section class="worlds">
-      <div class="world">🌌<br>Universe Financial</div>
-      <div class="world">✨<br>Universe Abundance</div>
-      <div class="world">🛍️<br>Universe Lifestyle</div>
-      <div class="world">👑<br>Universe Infinite</div>
-    </section>
-    <footer>FICTIONAL FINANCIAL SIMULATION · NO REAL MONEY</footer>
-  </main>
+    <p class="subtitle">Your money. Your imagination. Your universe.</p>
+  </header>
+
+  <section class="panel" id="authPanel">
+    <div class="tabs">
+      <button class="tab active" id="loginTab" type="button">Log In</button>
+      <button class="tab" id="signupTab" type="button">Create Account</button>
+    </div>
+
+    <form id="authForm">
+      <div id="nameField" class="hidden">
+        <label for="name">Display name</label>
+        <input id="name" type="text" maxlength="60" autocomplete="name">
+      </div>
+
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" required>
+
+      <label for="password">Password</label>
+      <input id="password" type="password" minlength="8"
+             autocomplete="current-password" required>
+
+      <button class="primary" id="submitButton" type="submit">Log In</button>
+    </form>
+
+    <div class="message" id="authMessage" role="status" aria-live="polite"></div>
+    <p class="muted">Universe Bank is a fictional financial simulation.
+      No real money or banking services are involved.</p>
+  </section>
+
+  <section class="panel hidden" id="dashboard">
+    <h2 id="welcome">Welcome to your universe!</h2>
+    <p class="subtitle">Your four worlds are waiting.</p>
+    <div class="worlds" id="worldList"></div>
+    <p class="muted" id="dashboardMessage"></p>
+    <button class="primary" id="logoutButton" type="button">Log Out</button>
+  </section>
+
+  <footer>SIMULATION ONLY · NO REAL MONEY · NO REAL BANKING NETWORKS</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-config.js"></script>
+<script>
+(() => {
+  const config = window.UNIVERSE_BANK_CONFIG;
+  const message = document.getElementById("authMessage");
+
+  if (!config || !config.supabaseUrl || !config.supabasePublishableKey) {
+    message.textContent = "Setup incomplete. Check the Supabase configuration file.";
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    config.supabaseUrl,
+    config.supabasePublishableKey
+  );
+
+  const $ = id => document.getElementById(id);
+  let mode = "login";
+
+  function showMessage(text, isError = false) {
+    message.textContent = text;
+    message.style.color = isError ? "#ffaaaa" : "#f2ce75";
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    $("loginTab").classList.toggle("active", mode === "login");
+    $("signupTab").classList.toggle("active", mode === "signup");
+    $("nameField").classList.toggle("hidden", mode !== "signup");
+    $("password").autocomplete =
+      mode === "signup" ? "new-password" : "current-password";
+    $("submitButton").textContent =
+      mode === "signup" ? "Create My Account" : "Log In";
+    showMessage("");
+  }
+
+  $("loginTab").addEventListener("click", () => setMode("login"));
+  $("signupTab").addEventListener("click", () => setMode("signup"));
+
+  $("authForm").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    const name = $("name").value.trim();
+    const button = $("submitButton");
+
+    if (mode === "signup" && password.length < 8) {
+      showMessage("Please use a password with at least 8 characters.", true);
+      return;
+    }
+    if (mode === "signup" && !name) {
+      showMessage("Please enter a display name.", true);
+      return;
+    }
+
+    button.disabled = true;
+    showMessage(mode === "signup" ? "Creating your account..." : "Signing in...");
+
+    try {
+      if (mode === "signup") {
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: name } }
+        });
+        if (error) throw error;
+
+        if (data.session) {
+          await showDashboard(data.user);
+        } else {
+          showMessage("Account created! Check your email to confirm your address, then log in.");
+        }
+      } else {
+        const { data, error } = await client.auth.signInWithPassword({
+          email, password
+        });
+        if (error) throw error;
+        await showDashboard(data.user);
+      }
+    } catch (error) {
+      showMessage(error.message || "Something went wrong. Please try again.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  async function showDashboard(user) {
+    $("authPanel").classList.add("hidden");
+    $("dashboard").classList.remove("hidden");
+    $("welcome").textContent =
+      "Welcome, " + (user.user_metadata?.full_name || "Universe Explorer") + "!";
+    $("worldList").textContent = "Loading your worlds...";
+    $("dashboardMessage").textContent = "";
+
+    try {
+      const { data: worlds, error: worldError } =
+        await client.from("worlds").select("id, world_key, world_name");
+      if (worldError) throw worldError;
+
+      const { data: wallets, error: walletError } =
+        await client.from("wallets").select("world_id, balance");
+      if (walletError) throw walletError;
+
+      const walletMap = new Map(
+        (wallets || []).map(wallet => [wallet.world_id, wallet.balance])
+      );
+
+      $("worldList").replaceChildren();
+
+      for (const world of worlds || []) {
+        const card = document.createElement("div");
+        card.className = "world";
+
+        const title = document.createElement("strong");
+        title.textContent = world.world_name;
+
+        const balance = document.createElement("div");
+        balance.className = "balance";
+        balance.textContent = "$" + Number(
+          walletMap.get(world.id) || 0
+        ).toLocaleString("en-US", { minimumFractionDigits: 2 });
+
+        const note = document.createElement("div");
+        note.className = "muted";
+        note.textContent = "Simulated balance";
+
+        card.append(title, balance, note);
+        $("worldList").append(card);
+      }
+
+      $("dashboardMessage").textContent =
+        "Your account is connected. Your wallet balances will appear here.";
+    } catch (error) {
+      $("worldList").textContent = "Your account is signed in.";
+      $("dashboardMessage").textContent =
+        "We couldn't load your worlds yet: " + error.message;
+    }
+  }
+
+  $("logoutButton").addEventListener("click", async () => {
+    const { error } = await client.auth.signOut();
+    if (error) {
+      $("dashboardMessage").textContent = error.message;
+      return;
+    }
+    $("dashboard").classList.add("hidden");
+    $("authPanel").classList.remove("hidden");
+    $("authForm").reset();
+    setMode("login");
+  });
+
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      $("dashboard").classList.add("hidden");
+      $("authPanel").classList.remove("hidden");
+    }
+  });
+
+  client.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      showMessage(error.message, true);
+      return;
+    }
+    if (data.session) showDashboard(data.session.user);
+  });
+})();
+</script>
 </body>
 </html>
