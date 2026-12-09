@@ -319,7 +319,26 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 <select id="statementWorld" style="width:100%;padding:14px;background:#0d1025;color:white;border-radius:9px;">
 <option value="financial">Universe Financial</option><option value="abundance">Universe Abundance</option><option value="lifestyle">Universe Lifestyle</option><option value="infinite">Universe Infinite</option></select>
 <p class="muted">Statement generation will be connected next.</p></div>
-<h3>Your statement history</h3><p class="muted">Saved statement retrieval will be connected next.</p>
+<h3>Your statement history</h3>
+
+<button
+  id="refreshStatements"
+  class="secondary"
+  type="button">
+  Refresh Statements
+</button>
+
+<div
+  id="statementHistory"
+  style="display:grid;gap:16px;margin-top:16px;">
+</div>
+
+<p
+  id="statementHistoryMessage"
+  class="muted"
+  role="status"
+  aria-live="polite">
+</p>
 <p class="muted">SIMULATED BANKING STATEMENT. No real monetary value. Not valid as proof of income, assets or funds.</p>
 </section>
 <nav id="bankNavigation" aria-label="Bank navigation"
@@ -900,8 +919,164 @@ manageMenu.append(historyButton, historyPanel);
  
 
 
+let statementHistoryRequestId = 0;
 
+async function loadStatementHistory() {
+  if (!activeUser) return;
+
+  const requestId = ++statementHistoryRequestId;
+  const userId = activeUser.id;
+
+  const history = $("statementHistory");
+  const status = $("statementHistoryMessage");
+  const refresh = $("refreshStatements");
+
+  history.replaceChildren();
+  status.textContent = "Loading your saved statements...";
+  refresh.disabled = true;
+
+  try {
+    const { data, error } = await client
+      .from("bank_statements")
+      .select(`
+        id,
+        statement_reference,
+        account_holder_name,
+        account_last_four,
+        statement_type,
+        period_start,
+        period_end_exclusive,
+        closing_balance,
+        transaction_count,
+        issued_at,
+        worlds(world_key, world_name)
+      `)
+      .eq("user_id", userId)
+      .order("issued_at", { ascending: false })
+      .limit(50);
+
+    if (
+      requestId !== statementHistoryRequestId ||
+      activeUser?.id !== userId
+    ) return;
+
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      status.textContent =
+        "You have not generated any statements yet.";
+      return;
+    }
+
+    const statementTypes = {
+      monthly: "Monthly Statement",
+      annual: "Annual Statement",
+      custom: "Custom Statement",
+      month_to_date: "Month-to-Date Statement",
+      year_to_date: "Year-to-Date Statement"
+    };
+
+    for (const statement of data) {
+      const entry = document.createElement("div");
+      entry.className = "world";
+
+      const heading = document.createElement("strong");
+      heading.textContent =
+        statement.worlds?.world_name || "Universe Bank";
+
+      const type = document.createElement("div");
+      type.className = "eyebrow";
+      type.textContent =
+        statementTypes[statement.statement_type] ||
+        "Account Statement";
+
+      const details = [
+        "Account holder: " + statement.account_holder_name,
+        "Account ending: " + statement.account_last_four,
+        "Period starts: " +
+          new Date(statement.period_start).toLocaleDateString(),
+        "Period cutoff: " +
+          new Date(statement.period_end_exclusive).toLocaleString(),
+        "Issued: " +
+          new Date(statement.issued_at).toLocaleString(),
+        "Transactions: " + statement.transaction_count
+      ];
+
+      entry.append(type, heading);
+
+      for (const line of details) {
+        const detail = document.createElement("p");
+        detail.className = "muted";
+        detail.textContent = line;
+        entry.appendChild(detail);
+      }
+
+      const balanceLabel = document.createElement("div");
+      balanceLabel.className = "muted";
+      balanceLabel.textContent = "Closing balance";
+
+      const balance = document.createElement("div");
+      balance.className = "balance";
+      balance.dataset.value = money(statement.closing_balance);
+      balance.textContent = hideBalances
+        ? "••••••"
+        : balance.dataset.value;
+
+      const reference = document.createElement("p");
+      reference.className = "muted";
+      reference.textContent = statement.statement_reference;
+
+      const disclaimer = document.createElement("p");
+      disclaimer.className = "muted";
+      disclaimer.textContent =
+        "SIMULATED STATEMENT · NO REAL MONETARY VALUE";
+
+      entry.append(
+        balanceLabel,
+        balance,
+        reference,
+        disclaimer
+      );
+
+      history.appendChild(entry);
+    }
+
+    status.textContent =
+      "Showing " + data.length + " most recent saved statement(s).";
+
+  } catch (error) {
+    if (
+      requestId !== statementHistoryRequestId ||
+      activeUser?.id !== userId
+    ) return;
+
+    status.textContent =
+      "Unable to load statements: " + error.message;
+
+  } finally {
+    if (requestId === statementHistoryRequestId) {
+      refresh.disabled = false;
+    }
+  }
+}
+
+$("refreshStatements").addEventListener(
+  "click",
+  loadStatementHistory
+);
+  
 function showBankPage(page) {
+    if (page === "statements" && activeUser) {
+    loadStatementHistory();
+  } else {
+    statementHistoryRequestId++;
+
+    $("statementHistory").replaceChildren();
+
+    $("statementHistoryMessage").textContent = "";
+
+    $("refreshStatements").disabled = false;
+  }
   clearTimeout(transactionSearchTimer);
 
   if (page !== "transactions") {
