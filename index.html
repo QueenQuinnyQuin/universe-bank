@@ -309,6 +309,124 @@ function renderVirtualCard(world, card) {
     card.expiration_date.slice(5,7) + "/" +
     card.expiration_date.slice(2,4);
 
+const front = document.createElement("div");
+
+while (element.firstChild) {
+  front.appendChild(element.firstChild);
+}
+
+front.style.cssText = `
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  flex:1;
+`;
+
+const back = document.createElement("div");
+
+back.style.cssText = `
+  display:none;
+  flex-direction:column;
+  justify-content:space-between;
+  flex:1;
+  gap:16px;
+`;
+
+back.innerHTML = `
+  <strong>✦ UNIVERSE BANK</strong>
+
+  <div style="height:42px;
+    background:#111111;
+    border-radius:3px;">
+  </div>
+
+  <div style="display:flex;gap:10px;
+    align-items:center;">
+
+    <div style="background:#f5f1e8;
+      color:#333;padding:12px;flex:1;
+      font-style:italic;border-radius:4px;">
+      Authorized Signature
+    </div>
+
+    <div style="background:#ffffff;
+      color:#111;padding:8px;
+      border-radius:4px;">
+      <small>CVV</small>
+      <div data-cvv style="font-weight:bold;">
+        •••
+      </div>
+    </div>
+
+  </div>
+
+  <small>Your universe. Your possibilities.</small>
+
+  <small>
+    SIMULATED CARD ONLY
+  </small>
+`;
+
+element.append(front, back);
+
+let isFlipped = false;
+let detailsVisible = false;
+
+const controls = document.createElement("div");
+
+controls.style.cssText = `
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin-top:18px;
+  padding-top:12px;
+  border-top:1px solid ${design.color}55;
+`;
+
+const flipButton = document.createElement("button");
+flipButton.type = "button";
+flipButton.className = "secondary";
+flipButton.textContent = "Flip Card";
+
+const revealButton = document.createElement("button");
+revealButton.type = "button";
+revealButton.className = "secondary";
+revealButton.textContent = "Show Details";
+
+function updateCardDetails() {
+  front.querySelector("[data-number]").textContent =
+    detailsVisible
+      ? card.card_number.match(/.{1,4}/g).join(" ")
+      : "•••• •••• •••• " + card.card_number.slice(-4);
+
+  back.querySelector("[data-cvv]").textContent =
+    detailsVisible ? card.security_code : "•••";
+
+  revealButton.textContent =
+    detailsVisible ? "Hide Details" : "Show Details";
+}
+
+flipButton.addEventListener("click", () => {
+  isFlipped = !isFlipped;
+  detailsVisible = false;
+
+  front.style.display = isFlipped ? "none" : "flex";
+  back.style.display = isFlipped ? "flex" : "none";
+
+  flipButton.textContent =
+    isFlipped ? "View Front" : "Flip Card";
+
+  updateCardDetails();
+});
+
+revealButton.addEventListener("click", () => {
+  detailsVisible = !detailsVisible;
+  updateCardDetails();
+});
+
+controls.append(flipButton, revealButton);
+element.appendChild(controls);
+
   return element;
 }
  
@@ -462,15 +580,18 @@ if (cardError) throw cardError;
 const { data: virtualCards, error: virtualCardsError } =
   await client
     .from("virtual_cards")
-    .select(`
-      id,
-      account_identity_id,
-      card_number,
-      cardholder_name,
-      expiration_date,
-      card_tier,
-      card_status
-    `)
+  
+.select(`
+  id,
+  account_identity_id,
+  card_number,
+  cardholder_name,
+  expiration_date,
+  security_code,
+  card_tier,
+  card_status
+`)
+
     .in("card_status", ["active", "locked"]);
 
 if (virtualCardsError) throw virtualCardsError;
