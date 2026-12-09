@@ -235,6 +235,32 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 
   <p id="transactionCount" class="muted"></p>
 
+<div id="transactionPagination"
+     style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;">
+
+  <button
+    id="previousTransactionPage"
+    class="secondary"
+    type="button"
+    disabled>
+    ← Previous
+  </button>
+
+  <span id="transactionPageNumber"
+        class="muted">
+    Page 1
+  </span>
+
+  <button
+    id="nextTransactionPage"
+    class="secondary"
+    type="button"
+    disabled>
+    Next →
+  </button>
+
+</div>
+
 </div>
 
   <div id="transactionList"
@@ -337,6 +363,19 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
   let mode = "login";
   let activeUser = null;
   let hideBalances = false;
+  
+const TRANSACTIONS_PER_PAGE = 25;
+
+let currentTransactionPage = 1;
+let totalTransactionCount = 0;
+let selectedTransactionWalletId = null;
+let selectedTransactionWorld = null;
+let transactionRequestId = 0;
+
+let reloadTransactionPage = null;
+
+let transactionSearchTimer = null;
+
   let totalText = "Loading…";
  
 function renderVirtualCard(world, card) {
@@ -848,22 +887,32 @@ manageMenu.append(historyButton, historyPanel);
 }
  
 
+
+
 function showBankPage(page) {
+  clearTimeout(transactionSearchTimer);
+
+  if (page !== "transactions") {
+    transactionRequestId++;
+  }
+
   $("accountsPanel").classList.toggle("hidden", page !== "accounts");
   $("cardsPanel").classList.toggle("hidden", page !== "cards");
   $("transactionsPanel").classList.toggle("hidden", page !== "transactions");
 }
 
+
 $("backToAccounts").addEventListener("click", () => {
   showBankPage("accounts");
 });
 
-function matchesTransactionDate(timestamp) {
+function getTransactionDateRange() {
   const period = $("transactionPeriod").value;
 
-  if (period === "all") return true;
+  if (period === "all") {
+    return { start: null, end: null };
+  }
 
-  const date = new Date(timestamp);
   const now = new Date();
 
   const today = new Date(
@@ -874,6 +923,7 @@ function matchesTransactionDate(timestamp) {
 
   let start = null;
   let end = new Date(today);
+
   end.setDate(end.getDate() + 1);
 
   if (period === "today") {
@@ -881,20 +931,28 @@ function matchesTransactionDate(timestamp) {
 
   } else if (["7", "30", "90"].includes(period)) {
     start = new Date(today);
-    start.setDate(start.getDate() - Number(period) + 1);
+    start.setDate(
+      start.getDate() - Number(period) + 1
+    );
 
   } else if (period === "month") {
     start = new Date(
-      now.getFullYear(), now.getMonth(), 1
+      now.getFullYear(),
+      now.getMonth(),
+      1
     );
 
   } else if (period === "previous") {
     start = new Date(
-      now.getFullYear(), now.getMonth() - 1, 1
+      now.getFullYear(),
+      now.getMonth() - 1,
+      1
     );
 
     end = new Date(
-      now.getFullYear(), now.getMonth(), 1
+      now.getFullYear(),
+      now.getMonth(),
+      1
     );
 
   } else if (period === "year") {
@@ -917,15 +975,41 @@ function matchesTransactionDate(timestamp) {
     }
   }
 
-  return (!start || date >= start) &&
-         (!end || date < end);
+  return {
+    start: start ? start.toISOString() : null,
+    end: end ? end.toISOString() : null
+  };
 }
 
 
-function filterTransactions() {
+
+
+function updateTransactionPagination() {
+  const totalPages = Math.max(
+    1,
+    Math.ceil(totalTransactionCount / TRANSACTIONS_PER_PAGE)
+  );
+
+  $("transactionPageNumber").textContent =
+    "Page " + currentTransactionPage + " of " + totalPages;
+
+  $("previousTransactionPage").disabled =
+    currentTransactionPage <= 1;
+
+  $("nextTransactionPage").disabled =
+    currentTransactionPage >= totalPages;
+}
+
+
+async function filterTransactions() {
   
+clearTimeout(transactionSearchTimer);
+
   const startDate = $("transactionStartDate").value;
   const endDate = $("transactionEndDate").value;
+
+  currentTransactionPage = 1;
+  totalTransactionCount = 0;
 
   if (
     $("transactionPeriod").value === "custom" &&
@@ -933,67 +1017,39 @@ function filterTransactions() {
     endDate &&
     startDate > endDate
   ) {
-    Array.from($("transactionList").children).forEach(entry => {
-      entry.style.display = "none";
-    });
+    transactionRequestId++;
 
+    $("transactionList").replaceChildren();
     $("transactionCount").textContent = "";
 
     $("transactionMessage").textContent =
       "Please select an end date that is on or after the start date.";
 
+    updateTransactionPagination();
+
     return;
   }
 
-  const search = $("transactionSearch").value
-    .trim().toLowerCase();
-
-  const category = $("transactionCategory").value;
-
-  const entries = $("transactionList").children;
-
-  let visibleCount = 0;
-
-  Array.from(entries).forEach(entry => {
-    const matchesCategory =
-      category === "all" ||
-      entry.dataset.category === category;
-
-    const matchesSearch =
-      !search ||
-      (entry.dataset.search || "").includes(search) ||
-      (!hideBalances && (
-        (entry.dataset.amount || "").includes(search) ||
-        (entry.dataset.formattedAmount || "").includes(search)
-      ));
-
-    
-const matchesDate = matchesTransactionDate(entry.dataset.date);
-
-const visible =
-  matchesCategory &&
-  matchesSearch &&
-  matchesDate;
-
-
-    entry.style.display = visible ? "" : "none";
-
-    if (visible) visibleCount++;
-  });
-
-  $("transactionCount").textContent =
-    visibleCount + " of " + entries.length +
-    " loaded transactions";
-
-  $("transactionMessage").textContent =
-    entries.length > 0 && visibleCount === 0
-      ? "No transactions match your filters."
-      : "";
+  if (typeof reloadTransactionPage === "function") {
+    await reloadTransactionPage();
+  }
 }
 
-$("transactionSearch").addEventListener(
-  "input", filterTransactions
-);
+
+
+$("transactionSearch").addEventListener("input", () => {
+  clearTimeout(transactionSearchTimer);
+
+  transactionRequestId++;
+
+  $("previousTransactionPage").disabled = true;
+  $("nextTransactionPage").disabled = true;
+
+  transactionSearchTimer = setTimeout(() => {
+    filterTransactions();
+  }, 350);
+});
+
 
 $("transactionCategory").addEventListener(
   "change", filterTransactions
@@ -1257,6 +1313,14 @@ transactionsButton.addEventListener("click", async () => {
 
   $("transactionWorldName").textContent = world.world_name;
 
+currentTransactionPage = 1;
+totalTransactionCount = 0;
+
+selectedTransactionWalletId = wallet ? wallet.id : null;
+selectedTransactionWorld = world;
+
+updateTransactionPagination();
+
 $("transactionSearch").value = "";
 $("transactionCategory").value = "all";
 $("transactionCount").textContent = "";
@@ -1277,48 +1341,105 @@ $("customDateRange").classList.add("hidden");
 
   window.scrollTo(0, 0);
 
-  if (!wallet) {
-    $("transactionMessage").textContent =
-      "No transactions yet for this account.";
-    return;
-  }
+  await loadTransactionPage();
+});
+
+async function loadTransactionPage() {
+  
+  const requestId = ++transactionRequestId;
+
+$("previousTransactionPage").disabled = true;
+$("nextTransactionPage").disabled = true;
+
+  const wallet = selectedTransactionWalletId
+    ? { id: selectedTransactionWalletId }
+    : null;
+
+ 
+$("transactionList").replaceChildren();
+$("transactionCount").textContent = "";
+$("transactionMessage").textContent =
+  "Loading transactions...";
+
+
+ 
+if (!wallet) {
+  currentTransactionPage = 1;
+  totalTransactionCount = 0;
+
+  $("transactionCount").textContent =
+    "Showing 0 of 0 matching transactions";
+
+  $("transactionMessage").textContent =
+    "No transactions yet for this account.";
+
+  updateTransactionPagination();
+  return;
+}
+
 
   try {
-    const { data: transactions, error } = await client
-      .from("transactions")
-      .select("id, description, amount, balance_after, category, subcategory, payment_method, created_at, transaction_type, transaction_status")
-      .eq("wallet_id", wallet.id)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(50);
+    
+const dateRange = getTransactionDateRange();
 
-    if (error) throw error;
+const { data, error } = await client.rpc(
+  "search_transaction_history",
+  {
+    p_wallet_id: wallet.id,
+    p_search: $("transactionSearch").value.trim(),
+    p_category: $("transactionCategory").value,
+    p_start: dateRange.start,
+    p_end: dateRange.end,
+    p_include_amount: !hideBalances,
+    p_page: currentTransactionPage,
+    p_page_size: TRANSACTIONS_PER_PAGE
+  }
+);
+
+const transactions = data?.transactions || [];
+const count = Number(data?.total_count || 0);
+
+
+    
+if (
+  requestId !== transactionRequestId ||
+  wallet.id !== selectedTransactionWalletId
+) {
+  return;
+}
+
+if (error) throw error;
+
+totalTransactionCount = count || 0;
+
+
+updateTransactionPagination();
 
     $("transactionMessage").textContent = "";
 
-    if (!transactions || transactions.length === 0) {
-      $("transactionMessage").textContent =
-        "No transactions yet for this account.";
-      return;
-    }
+    
+if (!transactions || transactions.length === 0) {
+  $("transactionCount").textContent =
+    "Showing 0 of " + totalTransactionCount +
+    " matching transactions";
+
+  const hasFilters =
+    $("transactionSearch").value.trim() !== "" ||
+    $("transactionCategory").value !== "all" ||
+    $("transactionPeriod").value !== "all";
+
+  $("transactionMessage").textContent =
+    hasFilters
+      ? "No transactions match your filters."
+      : "No transactions yet for this account.";
+
+  return;
+}
+
 
     transactions.forEach(t => {
       const entry = document.createElement("div");
 
-entry.dataset.category = t.category || "uncategorized";
-
-entry.dataset.date = t.created_at;
-
-entry.dataset.search = [
-  t.description,
-  t.category,
-  t.subcategory,
-  t.payment_method,
-  t.transaction_status
-].filter(Boolean).join(" ").replace(/_/g, " ").toLowerCase();
-
-entry.dataset.amount = String(t.amount);
-entry.dataset.formattedAmount = money(t.amount);
 
       entry.style.cssText =
         "padding:16px;border:1px solid #ffffff25;border-radius:12px;background:#ffffff08;";
@@ -1368,13 +1489,50 @@ entry.dataset.formattedAmount = money(t.amount);
 
       $("transactionList").appendChild(entry);
     });
-filterTransactions();
-  } catch (error) {
-    $("transactionMessage").textContent =
-      "Unable to load transactions: " + error.message;
-  }
-});
 
+$("transactionCount").textContent =
+  "Showing " + transactions.length +
+  " of " + totalTransactionCount +
+  " matching transactions";
+
+$("transactionMessage").textContent = "";
+
+ 
+} catch (error) {
+  if (requestId !== transactionRequestId) return;
+
+  $("transactionMessage").textContent =
+    "Unable to load transactions: " + error.message;
+} finally {
+  if (requestId === transactionRequestId) {
+    updateTransactionPagination();
+  }
+}
+
+}
+
+
+reloadTransactionPage = loadTransactionPage;
+
+$("previousTransactionPage").onclick = async () => {
+  if (currentTransactionPage <= 1) return;
+
+  currentTransactionPage--;
+
+  await loadTransactionPage();
+};
+
+$("nextTransactionPage").onclick = async () => {
+  const totalPages = Math.ceil(
+    totalTransactionCount / TRANSACTIONS_PER_PAGE
+  );
+
+  if (currentTransactionPage >= totalPages) return;
+
+  currentTransactionPage++;
+
+  await loadTransactionPage();
+};
 
 card.appendChild(transactionsButton);
 
@@ -1645,9 +1803,40 @@ card.append(flowLabel, flowSelect);
   client.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
       activeUser = null;
+      
+clearTimeout(transactionSearchTimer);
+
+transactionRequestId++;
+
+selectedTransactionWalletId = null;
+selectedTransactionWorld = null;
+reloadTransactionPage = null;
+
+currentTransactionPage = 1;
+totalTransactionCount = 0;
+
+$("transactionList").replaceChildren();
+$("transactionSearch").value = "";
+$("transactionCategory").value = "all";
+$("transactionPeriod").value = "all";
+$("transactionStartDate").value = "";
+$("transactionEndDate").value = "";
+$("customDateRange").classList.add("hidden");
+
+$("transactionWorldName").textContent = "";
+$("transactionBalance").textContent = "••••••";
+$("transactionCount").textContent = "";
+$("transactionMessage").textContent = "";
+
+updateTransactionPagination();
+
+showBankPage("accounts");
+
       hideBalances = false;
       totalText = "Loading…";
       $("worldList").replaceChildren();
+      $("virtualCardList").replaceChildren();
+$("cardsMessage").textContent = "";
       applyPrivacy();
       $("dashboard").classList.add("hidden");
       $("authPanel").classList.remove("hidden");
