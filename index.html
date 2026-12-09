@@ -245,7 +245,27 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
     $("dashboardMessage").textContent = "";
 
     try {
-      const { data: worlds, error: worldError } =
+      
+      const { error: identityError } =
+        await client.rpc("initialize_account_identities");
+
+      if (identityError) throw identityError;
+
+      const { data: identities, error: identitiesError } =
+        await client
+          .from("account_identities")
+          .select("world_id, account_number, routing_identifier, affirmation")
+          .eq("user_id", user.id);
+
+      if (identitiesError) throw identitiesError;
+
+      const identityMap = new Map(
+        (identities || []).map(identity => [
+          identity.world_id, identity
+        ])
+      );
+
+const { data: worlds, error: worldError } =
         await client.from("worlds").select("id, world_key, world_name");
       if (worldError) throw worldError;
 
@@ -285,6 +305,46 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
         balance.dataset.value = balance.textContent;
         if (hideBalances) balance.textContent = "••••••";
         card.append(tag, title, balance, note);
+        
+        const identity = identityMap.get(world.id);
+
+        if (identity) {
+          const accountDetails = document.createElement("div");
+
+          accountDetails.style.marginTop = "16px";
+          accountDetails.style.paddingTop = "12px";
+          accountDetails.style.borderTop = "1px solid #ffffff25";
+          accountDetails.style.fontSize = "14px";
+          accountDetails.style.lineHeight = "1.8";
+
+          const accountLabel = document.createElement("div");
+          accountLabel.className = "muted";
+          accountLabel.textContent = "Simulated Account Number";
+
+          const accountNumber = document.createElement("div");
+          accountNumber.textContent = identity.account_number;
+          accountNumber.style.color = "#f2ce75";
+          accountNumber.style.letterSpacing = "1px";
+
+          const routingLabel = document.createElement("div");
+          routingLabel.className = "muted";
+          routingLabel.textContent = "Simulated Routing Number";
+          routingLabel.style.marginTop = "8px";
+
+          const routingNumber = document.createElement("div");
+          routingNumber.textContent = identity.routing_identifier;
+          routingNumber.style.color = "#f2ce75";
+
+          accountDetails.append(
+            accountLabel,
+            accountNumber,
+            routingLabel,
+            routingNumber
+          );
+
+          card.append(accountDetails);
+        }
+
         
       const depositButton = document.createElement("button");
       depositButton.type = "button";
