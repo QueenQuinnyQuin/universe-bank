@@ -424,7 +424,66 @@ revealButton.addEventListener("click", () => {
   updateCardDetails();
 });
 
-controls.append(flipButton, revealButton);
+const lockButton = document.createElement("button");
+lockButton.type = "button";
+lockButton.className = "secondary";
+
+const statusLabel = document.createElement("div");
+
+statusLabel.style.cssText = `
+  font-size:12px;
+  font-weight:bold;
+  margin-top:10px;
+`;
+
+function updateLockDisplay() {
+  const locked = card.card_status === "locked";
+
+  lockButton.textContent =
+    locked ? "Unlock Card" : "Lock Card";
+
+  statusLabel.textContent =
+    locked ? "🔒 CARD LOCKED" : "● CARD ACTIVE";
+
+  statusLabel.style.color = design.color;
+
+  element.style.opacity = locked ? "0.75" : "1";
+}
+
+lockButton.addEventListener("click", async () => {
+  lockButton.disabled = true;
+
+  try {
+    const { data, error } = await client.rpc(
+      "set_card_lock",
+      {
+        p_card_id: card.id,
+        p_locked: card.card_status !== "locked"
+      }
+    );
+
+    if (error) throw error;
+
+    card.card_status = data;
+    updateLockDisplay();
+
+    $("cardsMessage").textContent =
+      data === "locked"
+        ? "Your card has been locked successfully."
+        : "Your card has been unlocked successfully.";
+
+  } catch (error) {
+    $("cardsMessage").textContent =
+      "Unable to update card: " + error.message;
+  } finally {
+    lockButton.disabled = false;
+  }
+});
+
+updateLockDisplay();
+element.appendChild(statusLabel);
+
+controls.append(flipButton, revealButton, lockButton);
 element.appendChild(controls);
 
   return element;
