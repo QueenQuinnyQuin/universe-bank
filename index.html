@@ -900,7 +900,7 @@ const { data: worlds, error: worldError } =
       if (worldError) throw worldError;
 
       const { data: wallets, error: walletError } =
-        await client.from("wallets").select("world_id, balance");
+        await client.from("wallets").select("id, world_id, balance");
       if (walletError) throw walletError;
 
       const walletMap = new Map(
@@ -943,9 +943,51 @@ transactionsButton.className = "secondary";
 transactionsButton.textContent = "View Transactions";
 transactionsButton.style.marginTop = "12px";
 
-transactionsButton.addEventListener("click", () => {
-  alert("Transaction history for " + world.world_name);
+
+transactionsButton.addEventListener("click", async () => {
+  const wallet = (wallets || []).find(
+    item => item.world_id === world.id
+  );
+
+  if (!wallet) {
+    alert("No transactions yet for " + world.world_name);
+    return;
+  }
+
+  transactionsButton.disabled = true;
+
+  try {
+    const { data: transactions, error } = await client
+      .from("transactions")
+      .select("description, amount, balance_after, category, subcategory, payment_method, created_at, transaction_type")
+      .eq("wallet_id", wallet.id)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(50);
+
+    if (error) throw error;
+
+    if (!transactions || transactions.length === 0) {
+      alert("No transactions yet for " + world.world_name);
+      return;
+    }
+
+    const history = transactions.map(t =>
+      new Date(t.created_at).toLocaleString() + "\n" +
+      (t.description || t.subcategory || "Transaction") + "\n" +
+      "Amount: " + (hideBalances ? "••••••" : money(t.amount)) + "\n" +
+      "Balance: " + (hideBalances ? "••••••" : money(t.balance_after))
+    ).join("\n\n");
+
+    alert(world.world_name + "\n\n" + history);
+
+  } catch (error) {
+    alert("Unable to load transactions: " + error.message);
+  } finally {
+    transactionsButton.disabled = false;
+  }
 });
+
 
 card.appendChild(transactionsButton);
 
