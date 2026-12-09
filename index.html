@@ -79,6 +79,18 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 
 #statementsPanel select { width:100%; padding:12px; background:#0d1025; color:white; border:1px solid #76608e; border-radius:9px; font:inherit; }
   </style>
+  <!-- Universe Bank PDF Statement Libraries -->
+
+<script
+  defer
+  src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js">
+</script>
+
+<script
+  defer
+  src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js">
+</script>
+  
 </head>
 <body>
 <main>
@@ -1053,6 +1065,546 @@ async function generateNewStatement() {
 $("statementPeriod").addEventListener("change", updateStatementPeriodFields);
 $("generateStatementButton").addEventListener("click", generateNewStatement);
 initializeStatementPeriods();
+  function createStatementPDF(statement) {
+
+  if (hideBalances) {
+    throw new Error(
+      "Reveal your balances before downloading a statement."
+    );
+  }
+
+  if (!window.jspdf?.jsPDF) {
+    throw new Error(
+      "PDF tools are unavailable. Please refresh and try again."
+    );
+  }
+
+  const { jsPDF } = window.jspdf;
+
+  const pdf = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "letter",
+    compress: true
+  });
+
+  if (typeof pdf.autoTable !== "function") {
+    throw new Error(
+      "PDF table tools are unavailable."
+    );
+  }
+
+  const snapshot = statement.statement_snapshot;
+
+  const navy = [11, 16, 38];
+  const purple = [56, 32, 95];
+  const gold = [212, 175, 55];
+  const gray = [100, 100, 110];
+
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+
+  const margin = 16;
+  const contentWidth = pageWidth - margin * 2;
+
+  pdf.setProperties({
+    title: "Universe Bank Simulated Account Statement",
+    subject: "Simulated banking statement",
+    author: "Universe Bank",
+    creator: "Universe Bank",
+    keywords: "simulated banking, fictional funds"
+  });
+
+  // Branded header
+
+  pdf.setFillColor(...navy);
+
+  pdf.rect(0, 0, pageWidth, 48, "F");
+
+  pdf.setFillColor(...gold);
+
+  pdf.circle(pageWidth / 2, 9, 2, "F");
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(23);
+  pdf.setTextColor(...gold);
+
+  pdf.text(
+    "UNIVERSE BANK",
+    pageWidth / 2,
+    21,
+    { align: "center" }
+  );
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(9);
+  pdf.setTextColor(255, 255, 255);
+
+  pdf.text(
+    "Your money. Your imagination. Your universe.",
+    pageWidth / 2,
+    29,
+    { align: "center" }
+  );
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(12);
+
+  pdf.text(
+    "SIMULATED ACCOUNT STATEMENT",
+    pageWidth / 2,
+    40,
+    { align: "center" }
+  );
+
+  pdf.setFillColor(...gold);
+
+  pdf.rect(0, 48, pageWidth, 1, "F");
+
+  // Account world
+
+  pdf.setTextColor(...purple);
+  pdf.setFontSize(17);
+
+  pdf.text(
+    snapshot.world_name,
+    pageWidth / 2,
+    60,
+    { align: "center" }
+  );
+
+  let y = 70;
+
+ const statementTypes = {
+  monthly: "Monthly Statement",
+  annual: "Annual Statement",
+  custom: "Custom Date Range",
+  month_to_date: "Month-to-Date Statement",
+  year_to_date: "Year-to-Date Statement"
+};
+
+function addSectionHeading(title) {
+
+  pdf.setFillColor(...purple);
+
+  pdf.roundedRect(
+    margin, y, contentWidth, 9, 1, 1, "F"
+  );
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(10);
+  pdf.setTextColor(255, 255, 255);
+
+  pdf.text(title, margin + 4, y + 6);
+
+  y += 14;
+}
+
+function addInformationRow(label, value) {
+
+  const labelWidth = 58;
+  const valueWidth = contentWidth - labelWidth - 4;
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(10);
+
+  const lines = pdf.splitTextToSize(
+    String(value ?? "Unavailable"),
+    valueWidth
+  );
+
+  const rowHeight = Math.max(9, lines.length * 5 + 4);
+if (y + rowHeight > pageHeight - 28) {
+
+  pdf.addPage();
+
+  y = 20;
+}
+  pdf.setTextColor(...gray);
+
+  pdf.text(label, margin, y + 4);
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setTextColor(...navy);
+
+  pdf.text(lines, margin + labelWidth, y + 4);
+
+  pdf.setDrawColor(225, 225, 230);
+  pdf.setLineWidth(0.2);
+
+  pdf.line(
+    margin,
+    y + rowHeight,
+    pageWidth - margin,
+    y + rowHeight
+  );
+
+  y += rowHeight + 2;
+}
+
+addSectionHeading("ACCOUNT INFORMATION");
+
+addInformationRow(
+  "Account holder",
+  statement.account_holder_name
+);
+
+addInformationRow(
+  "Account number",
+  "XXXX XXXX XXXX " + statement.account_last_four
+);
+
+addInformationRow(
+  "Simulated routing ID",
+  statement.routing_identifier
+);
+
+addInformationRow(
+  "Account world",
+  snapshot.world_name
+);
+
+addInformationRow(
+  "Statement type",
+  statementTypes[statement.statement_type] ||
+  "Account Statement"
+);
+
+addInformationRow(
+  "Period starts",
+  new Date(statement.period_start).toLocaleString()
+);
+
+addInformationRow(
+  "Period cutoff (exclusive)",
+  new Date(statement.period_end_exclusive).toLocaleString()
+);
+
+addInformationRow(
+  "Date issued",
+  new Date(statement.issued_at).toLocaleString()
+);
+
+addInformationRow(
+  "Statement reference",
+  statement.statement_reference
+);
+
+addInformationRow(
+  "Currency",
+  "Simulated USD"
+);
+
+y += 8;
+
+// Financial summary
+
+const summaryRows = [
+  ["Opening balance", snapshot.opening_balance],
+  ["Total deposits", snapshot.total_deposits],
+  ["Total withdrawals", snapshot.total_withdrawals]
+];
+
+const closingText =
+  formatStatementMoney(snapshot.closing_balance);
+
+pdf.setFont("helvetica", "bold");
+pdf.setFontSize(20);
+
+const closingLines = pdf.splitTextToSize(
+  closingText,
+  contentWidth - 12
+);
+
+const closingHeight = Math.max(
+  30,
+  closingLines.length * 9 + 18
+);
+
+// Start a new page if the summary needs more room.
+
+if (y + 70 + closingHeight > pageHeight - 25) {
+
+  pdf.addPage();
+
+  y = 20;
+}
+
+addSectionHeading("ACCOUNT SUMMARY");
+
+for (const [label, amount] of summaryRows) {
+
+  addInformationRow(
+    label,
+    formatStatementMoney(amount)
+  );
+}
+
+addInformationRow(
+  "Total transactions",
+  String(snapshot.transaction_count ?? 0)
+);
+
+y += 5;
+
+if (y + closingHeight > pageHeight - 25) {
+
+  pdf.addPage();
+
+  y = 20;
+}
+
+// Highlighted closing balance
+
+pdf.setFillColor(246, 242, 232);
+pdf.setDrawColor(...gold);
+pdf.setLineWidth(0.4);
+
+pdf.roundedRect(
+  margin,
+  y,
+  contentWidth,
+  closingHeight,
+  2,
+  2,
+  "FD"
+);
+
+pdf.setFont("helvetica", "bold");
+pdf.setFontSize(10);
+pdf.setTextColor(...purple);
+
+pdf.text(
+  "CLOSING BALANCE",
+  margin + 6,
+  y + 9
+);
+
+pdf.setFontSize(20);
+pdf.setTextColor(...navy);
+
+pdf.text(
+  closingLines,
+  margin + 6,
+  y + 21
+);
+
+y += closingHeight + 12;
+
+// Itemized transaction details
+
+const transactions = snapshot.transactions || [];
+
+if (y + 35 > pageHeight - 25) {
+
+  pdf.addPage();
+
+  y = 20;
+}
+
+addSectionHeading("TRANSACTION DETAILS");
+
+if (transactions.length === 0) {
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(10);
+  pdf.setTextColor(...gray);
+
+  pdf.text(
+    "No transactions during this statement period.",
+    margin,
+    y + 5
+  );
+
+  y += 15;
+
+} else {
+
+  const transactionRows = transactions.map(
+    transaction => [
+
+      new Date(transaction.date).toLocaleDateString(),
+
+      transaction.description || "Transaction",
+
+      (transaction.type || "Transaction")
+        .replace(/_/g, " "),
+
+      formatStatementMoney(transaction.amount),
+
+      formatStatementMoney(transaction.balance_after)
+    ]
+  );
+
+  pdf.autoTable({
+
+    startY: y,
+
+    head: [[
+      "Date",
+      "Description",
+      "Type",
+      "Amount",
+      "Running Balance"
+    ]],
+
+    body: transactionRows,
+
+    theme: "striped",
+
+    margin: {
+      top: 20,
+      right: margin,
+      bottom: 28,
+      left: margin
+    },
+
+    styles: {
+      font: "helvetica",
+      fontSize: 8,
+      cellPadding: 3,
+      overflow: "linebreak",
+      valign: "top",
+      textColor: navy,
+      lineColor: [225, 225, 230],
+      lineWidth: 0.1
+    },
+
+    headStyles: {
+      fillColor: purple,
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 8
+    },
+
+    alternateRowStyles: {
+      fillColor: [246, 244, 250]
+    },
+
+    columnStyles: {
+      0: { cellWidth: 24 },
+     1: { cellWidth: contentWidth - 120 },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 34, halign: "right" },
+      4: { cellWidth: 38, halign: "right" }
+    },
+
+    showHead: "everyPage",
+
+    pageBreak: "auto",
+
+    rowPageBreak: "avoid"
+
+  });
+
+  y = pdf.lastAutoTable.finalY + 12;
+}
+
+// Page headers, disclaimers and numbering
+
+const totalPages = pdf.getNumberOfPages();
+
+for (let page = 1; page <= totalPages; page++) {
+
+  pdf.setPage(page);
+
+  // Continuation page header
+
+  if (page > 1) {
+
+    pdf.setFillColor(...navy);
+
+    pdf.rect(0, 0, pageWidth, 15, "F");
+
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(11);
+    pdf.setTextColor(...gold);
+
+    pdf.text(
+      "UNIVERSE BANK",
+      margin,
+      9
+    );
+
+    pdf.setFontSize(8);
+    pdf.setTextColor(255, 255, 255);
+
+    pdf.text(
+      "SIMULATED ACCOUNT STATEMENT",
+      pageWidth - margin,
+      9,
+      { align: "right" }
+    );
+
+    pdf.setFillColor(...gold);
+
+    pdf.rect(0, 15, pageWidth, 0.7, "F");
+  }
+
+  // Footer divider
+
+  pdf.setDrawColor(...gold);
+  pdf.setLineWidth(0.4);
+
+  pdf.line(
+    margin,
+    pageHeight - 25,
+    pageWidth - margin,
+    pageHeight - 25
+  );
+
+  // Statement reference
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(8);
+  pdf.setTextColor(...gray);
+
+  pdf.text(
+    "Reference: " + statement.statement_reference,
+    pageWidth / 2,
+    pageHeight - 20,
+    { align: "center" }
+  );
+
+  // Simulation disclaimer
+
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(9);
+  pdf.setTextColor(...purple);
+
+  pdf.text(
+    "SIMULATED BANKING STATEMENT",
+    pageWidth / 2,
+    pageHeight - 15,
+    { align: "center" }
+  );
+
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(7);
+  pdf.setTextColor(...gray);
+
+  pdf.text(
+    "No real monetary value. Not valid as proof of income, assets or funds.",
+    pageWidth / 2,
+    pageHeight - 10,
+    { align: "center" }
+  );
+
+  // Page numbering
+
+  pdf.setFontSize(8);
+
+  pdf.text(
+    "Page " + page + " of " + totalPages,
+    pageWidth / 2,
+    pageHeight - 5,
+    { align: "center" }
+  );
+}
+
+  return pdf;
+}
+  
   function formatStatementMoney(value) {
   if (hideBalances) return "••••••";
 
@@ -1390,6 +1942,55 @@ documentPanel.appendChild(statementFooter);
   
 let statementDetailRequestId = 0;
 let selectedStatement = null;
+  $("downloadStatementPDF").addEventListener("click", () => {
+
+  if (!activeUser || !selectedStatement) return;
+
+  if (selectedStatement.user_id !== activeUser.id) return;
+
+  if (hideBalances) {
+
+    $("statementDetailMessage").textContent =
+      "Reveal your balances before downloading a statement.";
+
+    return;
+  }
+
+  const downloadButton = $("downloadStatementPDF");
+
+  downloadButton.disabled = true;
+
+  downloadButton.textContent = "Preparing PDF...";
+
+  try {
+
+    const pdf = createStatementPDF(selectedStatement);
+
+    const reference = selectedStatement.statement_reference
+      .replace(/[^a-zA-Z0-9-]/g, "");
+
+    const fileName =
+      "Universe-Bank-Statement-" + reference + ".pdf";
+
+    pdf.save(fileName);
+
+    $("statementDetailMessage").textContent =
+      "Your PDF statement is ready.";
+
+  } catch (error) {
+
+    $("statementDetailMessage").textContent =
+      "Unable to download statement: " + error.message;
+
+  } finally {
+
+    downloadButton.textContent = "Download PDF Statement";
+
+    downloadButton.disabled =
+      hideBalances || !selectedStatement;
+  }
+});
+  
 function clearStatementDetail() {
   statementDetailRequestId++;
 
@@ -1449,8 +2050,14 @@ async function viewSavedStatement(statementId) {
     
 renderStatementDocument(selectedStatement);
 
+$("downloadStatementPDF").disabled = hideBalances;
+
 $("statementDocument").classList.remove("hidden");
- $("statementDetailMessage").textContent = "";
+
+$("statementDetailMessage").textContent =
+  hideBalances
+    ? "For your privacy, PDF downloads are disabled while balances are hidden. Return to Accounts to reveal your balances."
+    : "";
 
   } catch (error) {
     if (
