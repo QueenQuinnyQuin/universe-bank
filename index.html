@@ -186,6 +186,46 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
     <option value="adjustments">Adjustments</option>
   </select>
 
+<label for="transactionPeriod">
+  Transaction Period
+</label>
+
+<select id="transactionPeriod" style="width:100%;">
+  <option value="all">All Available Transactions</option>
+  <option value="today">Today</option>
+  <option value="7">Last 7 Days</option>
+  <option value="30">Last 30 Days</option>
+  <option value="90">Last 90 Days</option>
+  <option value="month">This Month</option>
+  <option value="previous">Last Month</option>
+  <option value="year">This Year</option>
+  <option value="custom">Custom Date Range</option>
+</select>
+
+<div id="customDateRange" class="hidden">
+
+  <label for="transactionStartDate">
+    Start Date
+  </label>
+
+  <input
+    id="transactionStartDate"
+    type="date"
+    style="width:100%;margin-bottom:12px;"
+  >
+
+  <label for="transactionEndDate">
+    End Date
+  </label>
+
+  <input
+    id="transactionEndDate"
+    type="date"
+    style="width:100%;"
+  >
+
+</div>
+
   <button
     id="clearTransactionFilters"
     class="secondary"
@@ -818,7 +858,93 @@ $("backToAccounts").addEventListener("click", () => {
   showBankPage("accounts");
 });
 
+function matchesTransactionDate(timestamp) {
+  const period = $("transactionPeriod").value;
+
+  if (period === "all") return true;
+
+  const date = new Date(timestamp);
+  const now = new Date();
+
+  const today = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  let start = null;
+  let end = new Date(today);
+  end.setDate(end.getDate() + 1);
+
+  if (period === "today") {
+    start = today;
+
+  } else if (["7", "30", "90"].includes(period)) {
+    start = new Date(today);
+    start.setDate(start.getDate() - Number(period) + 1);
+
+  } else if (period === "month") {
+    start = new Date(
+      now.getFullYear(), now.getMonth(), 1
+    );
+
+  } else if (period === "previous") {
+    start = new Date(
+      now.getFullYear(), now.getMonth() - 1, 1
+    );
+
+    end = new Date(
+      now.getFullYear(), now.getMonth(), 1
+    );
+
+  } else if (period === "year") {
+    start = new Date(now.getFullYear(), 0, 1);
+
+  } else if (period === "custom") {
+    const startValue = $("transactionStartDate").value;
+    const endValue = $("transactionEndDate").value;
+
+    start = startValue
+      ? new Date(startValue + "T00:00:00")
+      : null;
+
+    end = endValue
+      ? new Date(endValue + "T00:00:00")
+      : null;
+
+    if (end) {
+      end.setDate(end.getDate() + 1);
+    }
+  }
+
+  return (!start || date >= start) &&
+         (!end || date < end);
+}
+
+
 function filterTransactions() {
+  
+  const startDate = $("transactionStartDate").value;
+  const endDate = $("transactionEndDate").value;
+
+  if (
+    $("transactionPeriod").value === "custom" &&
+    startDate &&
+    endDate &&
+    startDate > endDate
+  ) {
+    Array.from($("transactionList").children).forEach(entry => {
+      entry.style.display = "none";
+    });
+
+    $("transactionCount").textContent = "";
+
+    $("transactionMessage").textContent =
+      "Please select an end date that is on or after the start date.";
+
+    return;
+  }
+
   const search = $("transactionSearch").value
     .trim().toLowerCase();
 
@@ -841,7 +967,14 @@ function filterTransactions() {
         (entry.dataset.formattedAmount || "").includes(search)
       ));
 
-    const visible = matchesCategory && matchesSearch;
+    
+const matchesDate = matchesTransactionDate(entry.dataset.date);
+
+const visible =
+  matchesCategory &&
+  matchesSearch &&
+  matchesDate;
+
 
     entry.style.display = visible ? "" : "none";
 
@@ -866,11 +999,36 @@ $("transactionCategory").addEventListener(
   "change", filterTransactions
 );
 
+$("transactionPeriod").addEventListener("change", () => {
+  $("customDateRange").classList.toggle(
+    "hidden",
+    $("transactionPeriod").value !== "custom"
+  );
+
+  filterTransactions();
+});
+
+$("transactionStartDate").addEventListener(
+  "change", filterTransactions
+);
+
+$("transactionEndDate").addEventListener(
+  "change", filterTransactions
+);
+
+
 $("clearTransactionFilters").addEventListener("click", () => {
   $("transactionSearch").value = "";
   $("transactionCategory").value = "all";
+  $("transactionPeriod").value = "all";
+  $("transactionStartDate").value = "";
+  $("transactionEndDate").value = "";
+
+  $("customDateRange").classList.add("hidden");
+
   filterTransactions();
 });
+
 
 
 $("navHome").addEventListener("click", () => {
@@ -1103,6 +1261,12 @@ $("transactionSearch").value = "";
 $("transactionCategory").value = "all";
 $("transactionCount").textContent = "";
 
+$("transactionPeriod").value = "all";
+$("transactionStartDate").value = "";
+$("transactionEndDate").value = "";
+
+$("customDateRange").classList.add("hidden");
+
   $("transactionBalance").textContent =
     hideBalances ? "••••••" : money(wallet ? wallet.balance : 0);
 
@@ -1142,6 +1306,8 @@ $("transactionCount").textContent = "";
       const entry = document.createElement("div");
 
 entry.dataset.category = t.category || "uncategorized";
+
+entry.dataset.date = t.created_at;
 
 entry.dataset.search = [
   t.description,
