@@ -340,6 +340,78 @@ if (world.world_key === "abundance") {
   });
 
   card.append(incomeButton);
+  
+const flowLabel = document.createElement("div");
+flowLabel.textContent = "Automatic Income Flow";
+flowLabel.style.marginTop = "16px";
+
+const flowSelect = document.createElement("select");
+
+const flowOptions = [
+  ["cosmic", "Cosmic Flow (Default)"],
+  ["gentle", "Gentle Flow"],
+  ["abundant", "Abundant Flow"],
+  ["overflow", "Overflow"],
+  ["paused", "Pause Flow"]
+];
+
+for (const [value, label] of flowOptions) {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = label;
+  flowSelect.append(option);
+}
+
+flowSelect.disabled = true;
+
+const { data: flowSettings, error: flowError } =
+  await client
+    .from("income_flow_settings")
+    .select("flow_type")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+let savedFlow = flowSettings?.flow_type || "cosmic";
+
+flowSelect.value = savedFlow;
+flowSelect.disabled = Boolean(flowError);
+
+if (flowError) {
+  $("dashboardMessage").textContent =
+    "Unable to load income flow settings.";
+}
+
+flowSelect.addEventListener("change", async () => {
+  flowSelect.disabled = true;
+
+  try {
+    const { error } = await client.rpc(
+      "set_income_flow",
+      {
+        p_flow_type: flowSelect.value
+      }
+    );
+
+    if (error) throw error;
+
+    savedFlow = flowSelect.value;
+
+    $("dashboardMessage").textContent =
+      "Your income flow has been updated!";
+
+  } catch (error) {
+    flowSelect.value = savedFlow;
+
+    $("dashboardMessage").textContent =
+      "Unable to update income flow: " + error.message;
+
+  } finally {
+    flowSelect.disabled = false;
+  }
+});
+
+card.append(flowLabel, flowSelect);
+
 }
 
 
