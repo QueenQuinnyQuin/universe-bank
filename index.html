@@ -360,6 +360,52 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 </p>
 <p class="muted">SIMULATED BANKING STATEMENT. No real monetary value. Not valid as proof of income, assets or funds.</p>
 </section>
+    <section id="statementDetailPanel"
+         class="hidden"
+         style="margin-top:24px;">
+
+  <button
+    id="backToStatements"
+    class="secondary"
+    type="button">
+    ← Back to Statements
+  </button>
+
+  <h2 style="color:var(--gold);">
+    Account Statement
+  </h2>
+
+  <p class="subtitle">
+    Your financial journey, documented.
+  </p>
+
+  <p id="statementDetailMessage"
+     class="muted"
+     role="status"
+     aria-live="polite">
+  </p>
+
+  <div id="statementDocument"
+       class="hidden">
+  </div>
+
+  <button
+    id="downloadStatementPDF"
+    class="primary"
+    type="button"
+    disabled>
+    Download PDF Statement
+  </button>
+
+  <p class="muted"
+     style="text-align:center;margin-top:20px;">
+    SIMULATED BANKING STATEMENT.
+    No real monetary value.
+    Not valid as proof of income, assets or funds.
+  </p>
+
+</section>
+    
 <nav id="bankNavigation" aria-label="Bank navigation"
   style="display:flex; justify-content:space-around;
   gap:6px; flex-wrap:wrap; margin-top:24px;
@@ -1007,7 +1053,416 @@ async function generateNewStatement() {
 $("statementPeriod").addEventListener("change", updateStatementPeriodFields);
 $("generateStatementButton").addEventListener("click", generateNewStatement);
 initializeStatementPeriods();
+  function formatStatementMoney(value) {
+  if (hideBalances) return "••••••";
 
+  const raw = String(value ?? "0");
+  const match = raw.match(/^(-?)(\d+)(?:\.(\d+))?$/);
+
+  if (!match) return "Unavailable";
+
+  const sign = match[1];
+  const whole = match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const fraction = (match[3] || "").padEnd(2, "0");
+
+  return sign + "$" + whole + "." + fraction;
+}
+
+function renderStatementDocument(statement) {
+  const snapshot = statement.statement_snapshot;
+  const documentPanel = $("statementDocument");
+
+  documentPanel.replaceChildren();
+
+  documentPanel.style.cssText = `
+    background:linear-gradient(145deg,#131831,#0b1026);
+    border:1px solid #D4AF37;
+    border-radius:20px;
+    padding:24px;
+    margin-top:20px;
+    overflow-wrap:anywhere;
+  `;
+
+  const header = document.createElement("div");
+
+  header.style.cssText = `
+    text-align:center;
+    padding-bottom:24px;
+    border-bottom:1px solid #D4AF37;
+  `;
+
+  header.innerHTML = `
+    <div style="font-size:42px;color:#D4AF37;">✦</div>
+
+    <h2 style="color:#E6C77E;letter-spacing:3px;">
+      UNIVERSE BANK
+    </h2>
+
+    <p class="muted">
+      Your money. Your imagination. Your universe.
+    </p>
+
+    <h3>Account Statement</h3>
+  `;
+
+  documentPanel.appendChild(header);
+
+  const worldName = document.createElement("h3");
+
+  worldName.style.color = "#E6C77E";
+  worldName.style.textAlign = "center";
+
+  worldName.textContent = snapshot.world_name;
+
+  documentPanel.appendChild(worldName);
+
+  const statementTypes = {
+    monthly: "Monthly Statement",
+    annual: "Annual Statement",
+    custom: "Custom Date Range",
+    month_to_date: "Month-to-Date Statement",
+    year_to_date: "Year-to-Date Statement"
+  };
+
+  function addDetail(label, value) {
+    const row = document.createElement("div");
+
+    row.style.cssText = `
+      display:flex;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      gap:10px;
+      padding:12px 0;
+      border-bottom:1px solid #ffffff15;
+    `;
+
+    const name = document.createElement("span");
+    name.className = "muted";
+    name.textContent = label;
+
+    const detail = document.createElement("strong");
+    detail.textContent = value;
+
+    row.append(name, detail);
+    documentPanel.appendChild(row);
+  }
+
+  addDetail(
+    "Statement type",
+    statementTypes[statement.statement_type] ||
+    "Account Statement"
+  );
+
+  addDetail(
+    "Account holder",
+    statement.account_holder_name
+  );
+
+  addDetail(
+    "Account number",
+    "•••• •••• •••• " + statement.account_last_four
+  );
+
+  addDetail(
+    "Simulated routing identifier",
+    statement.routing_identifier
+  );
+
+  addDetail(
+    "Period starts",
+    new Date(statement.period_start).toLocaleString()
+  );
+
+  addDetail(
+    "Period cutoff (exclusive)",
+    new Date(statement.period_end_exclusive).toLocaleString()
+  );
+
+  addDetail(
+    "Issued",
+    new Date(statement.issued_at).toLocaleString()
+  );
+
+  addDetail(
+    "Statement reference",
+    statement.statement_reference
+  );
+
+  addDetail("Currency", "Simulated USD");
+
+  const summaryHeading = document.createElement("h3");
+
+  summaryHeading.textContent = "Account Summary";
+  summaryHeading.style.color = "#E6C77E";
+  summaryHeading.style.marginTop = "28px";
+
+  documentPanel.appendChild(summaryHeading);
+
+  addDetail(
+    "Opening balance",
+    formatStatementMoney(snapshot.opening_balance)
+  );
+
+  addDetail(
+    "Total deposits",
+    formatStatementMoney(snapshot.total_deposits)
+  );
+
+  addDetail(
+    "Total withdrawals",
+    formatStatementMoney(snapshot.total_withdrawals)
+  );
+
+  const closingBox = document.createElement("div");
+
+  closingBox.style.cssText = `
+    background:linear-gradient(135deg,#38205F,#252046);
+    border:1px solid #806a9e;
+    border-radius:14px;
+    padding:22px;
+    margin-top:20px;
+  `;
+
+  const closingLabel = document.createElement("div");
+  closingLabel.className = "eyebrow";
+  closingLabel.textContent = "CLOSING BALANCE";
+
+  const closingAmount = document.createElement("div");
+  closingAmount.className = "total";
+
+  closingAmount.textContent =
+    formatStatementMoney(snapshot.closing_balance);
+
+  closingBox.append(closingLabel, closingAmount);
+
+  documentPanel.appendChild(closingBox);
+  const transactionHeading = document.createElement("h3");
+
+transactionHeading.textContent = "Transaction Details";
+
+transactionHeading.style.cssText =
+  "color:#E6C77E;margin-top:30px;";
+
+documentPanel.appendChild(transactionHeading);
+
+const transactions = snapshot.transactions || [];
+
+const transactionCount = document.createElement("p");
+
+transactionCount.className = "muted";
+
+transactionCount.textContent =
+  "Total transactions: " + transactions.length;
+
+documentPanel.appendChild(transactionCount);
+
+if (transactions.length === 0) {
+
+  const emptyMessage = document.createElement("p");
+
+  emptyMessage.className = "muted";
+
+  emptyMessage.style.cssText =
+    "padding:24px;text-align:center;";
+
+  emptyMessage.textContent =
+    "No transactions during this statement period.";
+
+  documentPanel.appendChild(emptyMessage);
+
+} else {
+
+  const tableWrapper = document.createElement("div");
+
+  tableWrapper.style.cssText =
+    "overflow-x:auto;margin-top:16px;";
+
+  const table = document.createElement("table");
+
+  table.style.cssText = `
+    width:100%;
+    border-collapse:collapse;
+    font-size:13px;
+    text-align:left;
+  `;
+
+  const tableHead = document.createElement("thead");
+
+  const headerRow = document.createElement("tr");
+
+  const headings = [
+    "Date",
+    "Description",
+    "Type",
+    "Amount",
+    "Running Balance"
+  ];
+
+  for (const heading of headings) {
+
+    const cell = document.createElement("th");
+
+    cell.scope = "col";
+
+    cell.textContent = heading;
+
+    cell.style.cssText = `
+      padding:12px;
+      background:#38205F;
+      color:#E6C77E;
+      border-bottom:1px solid #D4AF37;
+    `;
+
+    headerRow.appendChild(cell);
+  }
+
+  tableHead.appendChild(headerRow);
+
+  table.appendChild(tableHead);
+
+  const tableBody = document.createElement("tbody");
+
+  for (const transaction of transactions) {
+
+    const row = document.createElement("tr");
+
+    const values = [
+      new Date(transaction.date).toLocaleDateString(),
+
+      transaction.description || "Transaction",
+
+      (transaction.type || "Transaction")
+        .replace(/_/g, " "),
+
+      formatStatementMoney(transaction.amount),
+
+      formatStatementMoney(transaction.balance_after)
+    ];
+
+    values.forEach((value, index) => {
+
+      const cell = document.createElement("td");
+
+      cell.textContent = value;
+
+      cell.style.cssText = `
+        padding:12px;
+        border-bottom:1px solid #ffffff20;
+        vertical-align:top;
+      `;
+
+      if (index >= 3) {
+        cell.style.textAlign = "right";
+      }
+
+      row.appendChild(cell);
+    });
+
+    tableBody.appendChild(row);
+  }
+
+  table.appendChild(tableBody);
+
+  tableWrapper.appendChild(table);
+
+  documentPanel.appendChild(tableWrapper);
+}
+
+const statementFooter = document.createElement("div");
+
+statementFooter.style.cssText = `
+  border-top:1px solid #D4AF37;
+  margin-top:30px;
+  padding-top:20px;
+  text-align:center;
+  font-size:12px;
+  line-height:1.7;
+  color:#E6C77E;
+`;
+
+statementFooter.textContent =
+  "SIMULATED BANKING STATEMENT. " +
+  "No real monetary value. " +
+  "Not valid as proof of income, assets or funds.";
+
+documentPanel.appendChild(statementFooter);
+}
+  
+let statementDetailRequestId = 0;
+let selectedStatement = null;
+function clearStatementDetail() {
+  statementDetailRequestId++;
+
+  selectedStatement = null;
+
+  $("statementDocument").replaceChildren();
+
+  $("statementDocument").classList.add("hidden");
+
+  $("statementDetailMessage").textContent = "";
+
+  $("downloadStatementPDF").disabled = true;
+}
+  
+async function viewSavedStatement(statementId) {
+  if (!activeUser) return;
+
+  const requestId = ++statementDetailRequestId;
+  const userId = activeUser.id;
+
+  selectedStatement = null;
+
+  showBankPage("statementDetail");
+
+  window.scrollTo(0, 0);
+
+  $("statementDocument").replaceChildren();
+
+  $("statementDocument").classList.add("hidden");
+
+  $("downloadStatementPDF").disabled = true;
+
+  $("statementDetailMessage").textContent =
+    "Loading your saved statement...";
+
+  try {
+    const { data, error } = await client
+      .from("bank_statements")
+      .select("*")
+      .eq("id", statementId)
+      .eq("user_id", userId)
+      .single();
+
+    if (
+      requestId !== statementDetailRequestId ||
+      activeUser?.id !== userId ||
+      $("statementDetailPanel").classList.contains("hidden")
+    ) return;
+
+    if (error) throw error;
+
+    if (!data || !data.statement_snapshot) {
+      throw new Error("Statement document not found.");
+    }
+
+    selectedStatement = data;
+    
+renderStatementDocument(selectedStatement);
+
+$("statementDocument").classList.remove("hidden");
+ $("statementDetailMessage").textContent = "";
+
+  } catch (error) {
+    if (
+      requestId !== statementDetailRequestId ||
+      activeUser?.id !== userId ||
+      $("statementDetailPanel").classList.contains("hidden")
+    ) return;
+
+    $("statementDetailMessage").textContent =
+      "Unable to load statement: " + error.message;
+  }
+}
 let statementHistoryRequestId = 0;
 
 async function loadStatementHistory() {
@@ -1126,8 +1581,24 @@ async function loadStatementHistory() {
         reference,
         disclaimer
       );
+      
+const viewStatementButton = document.createElement("button");
 
-      history.appendChild(entry);
+viewStatementButton.type = "button";
+
+viewStatementButton.className = "secondary";
+
+viewStatementButton.textContent = "View Statement";
+
+viewStatementButton.style.width = "100%";
+
+viewStatementButton.addEventListener("click", () => {
+  viewSavedStatement(statement.id);
+});
+
+entry.appendChild(viewStatementButton);
+      
+history.appendChild(entry);
     }
 
     status.textContent =
@@ -1155,6 +1626,9 @@ $("refreshStatements").addEventListener(
 );
   
 function showBankPage(page) {
+  if (page !== "statementDetail") {
+  clearStatementDetail();
+}
     if (page === "statements" && activeUser) {
     loadStatementHistory();
   } else {
@@ -1182,6 +1656,10 @@ function showBankPage(page) {
   $("cardsPanel").classList.toggle("hidden", page !== "cards");
   $("transactionsPanel").classList.toggle("hidden", page !== "transactions");
   $("statementsPanel").classList.toggle("hidden", page !== "statements");
+  $("statementDetailPanel").classList.toggle(
+  "hidden",
+  page !== "statementDetail"
+);
 }
 
 
@@ -1190,7 +1668,11 @@ $("backToAccounts").addEventListener("click", () => {
 });
 
 $("backFromStatements").addEventListener("click", () => showBankPage("accounts"));
-
+$("backToStatements").addEventListener("click", () => {
+  showBankPage("statements");
+  window.scrollTo(0, 0);
+});
+  
 function getTransactionDateRange() {
   const period = $("transactionPeriod").value;
 
