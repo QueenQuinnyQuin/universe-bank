@@ -1944,9 +1944,22 @@ let statementDetailRequestId = 0;
 let selectedStatement = null;
   $("downloadStatementPDF").addEventListener("click", () => {
 
-  if (!activeUser || !selectedStatement) return;
+  if (!activeUser) {
+  alert("Diagnostic: No active user.");
+  return;
+}
 
-  if (selectedStatement.user_id !== activeUser.id) return;
+if (!selectedStatement) {
+  alert("Diagnostic: No selected statement.");
+  return;
+}
+
+if (selectedStatement.user_id !== activeUser.id) {
+  alert("Diagnostic: Statement ownership check failed.");
+  return;
+}
+
+alert("Diagnostic: All initial checks passed.");
 
   if (hideBalances) {
 
