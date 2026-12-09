@@ -228,6 +228,80 @@
         note.textContent = "Simulated balance";
 
         card.append(title, balance, note);
+        
+      const depositButton = document.createElement("button");
+      depositButton.type = "button";
+      depositButton.textContent = "Deposit";
+
+      depositButton.addEventListener("click", async () => {
+        const rawAmount = prompt(
+          `Enter deposit amount for ${world.world_name} (no commas):`
+        );
+
+        if (rawAmount === null) return;
+
+        const amount = rawAmount.trim();
+
+        if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
+          $("dashboardMessage").textContent =
+            "Enter a valid amount with up to two decimal places.";
+          return;
+        }
+
+        const parts = amount.split(".");
+        const cents =
+          BigInt(parts[0]) * 100n +
+          BigInt(((parts[1] || "") + "00").slice(0, 2));
+
+        if (cents <= 0n) {
+          $("dashboardMessage").textContent =
+            "Deposit must be greater than zero.";
+          return;
+        }
+
+        if (
+          ["abundance", "infinite"].includes(world.world_key) &&
+          cents < 50000n
+        ) {
+          $("dashboardMessage").textContent =
+            "The minimum deposit for this world is $500.";
+          return;
+        }
+
+        const description =
+          prompt("Deposit description (optional):") || "Simulated deposit";
+
+        depositButton.disabled = true;
+        depositButton.textContent = "Processing...";
+
+        try {
+          const { error } = await client.rpc(
+            "make_simulated_deposit",
+            {
+              p_world_key: world.world_key,
+              p_amount: amount,
+              p_description: description.trim(),
+              p_idempotency_key: crypto.randomUUID()
+            }
+          );
+
+          if (error) throw error;
+
+          await showDashboard(user);
+
+          $("dashboardMessage").textContent =
+            "Your simulated deposit was successful!";
+        } catch (error) {
+          $("dashboardMessage").textContent =
+            "Deposit failed: " + error.message;
+        } finally {
+          depositButton.disabled = false;
+          depositButton.textContent = "Deposit";
+        }
+      });
+
+      card.append(depositButton);
+
         $("worldList").append(card);
       }
 
