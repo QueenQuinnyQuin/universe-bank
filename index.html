@@ -310,6 +310,18 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 
 </section>
 
+<section id="statementsPanel" class="hidden" style="margin-top:24px;">
+<button id="backFromStatements" class="secondary" type="button">← Back to Accounts</button>
+<h2 style="color:var(--gold)">Statements &amp; Documents</h2>
+<p class="subtitle">Your financial journey, documented.</p>
+<div class="hero"><div class="eyebrow">GENERATE A STATEMENT</div>
+<label for="statementWorld">Select an account</label>
+<select id="statementWorld" style="width:100%;padding:14px;background:#0d1025;color:white;border-radius:9px;">
+<option value="financial">Universe Financial</option><option value="abundance">Universe Abundance</option><option value="lifestyle">Universe Lifestyle</option><option value="infinite">Universe Infinite</option></select>
+<p class="muted">Statement generation will be connected next.</p></div>
+<h3>Your statement history</h3><p class="muted">Saved statement retrieval will be connected next.</p>
+<p class="muted">SIMULATED BANKING STATEMENT. No real monetary value. Not valid as proof of income, assets or funds.</p>
+</section>
 <nav id="bankNavigation" aria-label="Bank navigation"
   style="display:flex; justify-content:space-around;
   gap:6px; flex-wrap:wrap; margin-top:24px;
@@ -899,12 +911,15 @@ function showBankPage(page) {
   $("accountsPanel").classList.toggle("hidden", page !== "accounts");
   $("cardsPanel").classList.toggle("hidden", page !== "cards");
   $("transactionsPanel").classList.toggle("hidden", page !== "transactions");
+  $("statementsPanel").classList.toggle("hidden", page !== "statements");
 }
 
 
 $("backToAccounts").addEventListener("click", () => {
   showBankPage("accounts");
 });
+
+$("backFromStatements").addEventListener("click", () => showBankPage("accounts"));
 
 function getTransactionDateRange() {
   const period = $("transactionPeriod").value;
@@ -1104,7 +1119,8 @@ $("navChallenges").addEventListener("click", () => {
 });
 
 $("navMore").addEventListener("click", () => {
-  alert("More banking features are coming soon!");
+  showBankPage("statements");
+  window.scrollTo(0, 0);
 });
 
   function money(value) {
@@ -1535,6 +1551,16 @@ $("nextTransactionPage").onclick = async () => {
 };
 
 card.appendChild(transactionsButton);
+const statementsButton = document.createElement("button");
+statementsButton.type = "button";
+statementsButton.className = "secondary";
+statementsButton.textContent = "View Statements";
+statementsButton.addEventListener("click", () => {
+  $("statementWorld").value = world.world_key;
+  showBankPage("statements");
+  window.scrollTo(0, 0);
+});
+card.appendChild(statementsButton);
 
         const identity = identityMap.get(world.id);
         
@@ -1803,6 +1829,7 @@ card.append(flowLabel, flowSelect);
   client.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
       activeUser = null;
+      $("statementWorld").value = "financial";
       
 clearTimeout(transactionSearchTimer);
 
