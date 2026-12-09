@@ -483,9 +483,108 @@ lockButton.addEventListener("click", async () => {
 updateLockDisplay();
 element.appendChild(statusLabel);
 
-controls.append(flipButton, revealButton, lockButton);
-element.appendChild(controls);
+const manageButton = document.createElement("button");
+manageButton.type = "button";
+manageButton.className = "secondary";
+manageButton.textContent = "Manage Card";
 
+const manageMenu = document.createElement("div");
+
+manageMenu.style.cssText = `
+  display:none;
+  flex-direction:column;
+  gap:8px;
+  margin-top:12px;
+  padding-top:12px;
+  border-top:1px solid ${design.color}55;
+`;
+
+manageButton.setAttribute("aria-expanded", "false");
+
+manageButton.addEventListener("click", () => {
+  const isOpen = manageMenu.style.display === "flex";
+
+  manageMenu.style.display = isOpen ? "none" : "flex";
+
+  manageButton.textContent =
+    isOpen ? "Manage Card" : "Close Menu";
+
+  manageButton.setAttribute(
+    "aria-expanded", String(!isOpen)
+  );
+});
+
+const managementOptions = [
+  { label: "Request Replacement", reason: "replacement" },
+  { label: "Report Lost Card", reason: "lost" },
+  { label: "Report Stolen Card", reason: "stolen" }
+];
+
+for (const option of managementOptions) {
+  const button = document.createElement("button");
+
+  button.type = "button";
+  button.className = "secondary";
+  button.textContent = option.label;
+  button.dataset.reason = option.reason;
+  
+button.addEventListener("click", async () => {
+  const confirmed = window.confirm(
+    option.label + "?\n\n" +
+    "Your current card will be permanently deactivated " +
+    "and a new card will be issued.\n\n" +
+    "Your account number, balance, and membership " +
+    "tier will remain unchanged.\n\n" +
+    "This action cannot be undone."
+  );
+
+  if (!confirmed) return;
+
+  const actionButtons = element.querySelectorAll("button");
+
+  actionButtons.forEach(btn => {
+    btn.disabled = true;
+  });
+
+  $("cardsMessage").textContent =
+    "Preparing your replacement card...";
+
+  try {
+    const { error } = await client.rpc(
+      "replace_virtual_card",
+      {
+        p_card_id: card.id,
+        p_reason: option.reason
+      }
+    );
+
+    if (error) throw error;
+
+    await showDashboard(activeUser);
+    showBankPage("cards");
+
+    $("cardsMessage").textContent =
+      "Your replacement was issued. Please verify " +
+      "your new card details.";
+
+  } catch (error) {
+    $("cardsMessage").textContent =
+      "Unable to complete replacement: " + error.message;
+
+  } finally {
+    actionButtons.forEach(btn => {
+      btn.disabled = false;
+    });
+  }
+});
+
+
+  manageMenu.appendChild(button);
+}
+
+controls.append(   flipButton, revealButton, lockButton, manageButton );
+element.appendChild(controls);
+element.appendChild(manageMenu);
   return element;
 }
  
