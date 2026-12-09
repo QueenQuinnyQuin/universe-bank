@@ -1974,10 +1974,10 @@ documentPanel.appendChild(statementFooter);
   
 let statementDetailRequestId = 0;
 let selectedStatement = null;
+  
   $("downloadStatementPDF").addEventListener("click", () => {
 
-  if (!activeUser) {
-if (!activeUser || !selectedStatement) {
+  if (!activeUser || !selectedStatement) {
 
   alert("Please reopen your saved statement and try again.");
 
