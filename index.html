@@ -1174,7 +1174,24 @@ initializeStatementPeriods();
   );
 
   let y = 70;
+function formatPDFDate(value) {
 
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "Unavailable";
+  }
+
+  return date.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short"
+  });
+}
+    
  const statementTypes = {
   monthly: "Monthly Statement",
   annual: "Annual Statement",
@@ -1200,7 +1217,7 @@ function addSectionHeading(title) {
   y += 14;
 }
 
-function addInformationRow(label, value) {
+function addInformationRow(label, value, alignRight = false) {
 
   const labelWidth = 58;
   const valueWidth = contentWidth - labelWidth - 4;
@@ -1213,7 +1230,8 @@ function addInformationRow(label, value) {
     valueWidth
   );
 
-  const rowHeight = Math.max(9, lines.length * 5 + 4);
+  const rowHeight = Math.max(6, lines.length * 4 + 2);
+  
 if (y + rowHeight > pageHeight - 28) {
 
   pdf.addPage();
@@ -1227,7 +1245,23 @@ if (y + rowHeight > pageHeight - 28) {
   pdf.setFont("helvetica", "bold");
   pdf.setTextColor(...navy);
 
-  pdf.text(lines, margin + labelWidth, y + 4);
+  if (alignRight) {
+
+  pdf.text(
+    lines,
+    pageWidth - margin,
+    y + 4,
+    { align: "right" }
+  );
+
+} else {
+
+  pdf.text(
+    lines,
+    margin + labelWidth,
+    y + 4
+  );
+}
 
   pdf.setDrawColor(225, 225, 230);
   pdf.setLineWidth(0.2);
@@ -1239,7 +1273,7 @@ if (y + rowHeight > pageHeight - 28) {
     y + rowHeight
   );
 
-  y += rowHeight + 2;
+  y += rowHeight + 1;
 }
 
 addSectionHeading("ACCOUNT INFORMATION");
@@ -1271,23 +1305,18 @@ addInformationRow(
 );
 
 addInformationRow(
-  "Period starts",
-  new Date(statement.period_start).toLocaleString()
+  "Period begins",
+  formatPDFDate(statement.period_start)
 );
 
 addInformationRow(
   "Period cutoff (exclusive)",
-  new Date(statement.period_end_exclusive).toLocaleString()
+  formatPDFDate(statement.period_end_exclusive)
 );
 
 addInformationRow(
   "Date issued",
-  new Date(statement.issued_at).toLocaleString()
-);
-
-addInformationRow(
-  "Statement reference",
-  statement.statement_reference
+  formatPDFDate(statement.issued_at)
 );
 
 addInformationRow(
@@ -1295,7 +1324,7 @@ addInformationRow(
   "Simulated USD"
 );
 
-y += 8;
+y += 4;
 
 // Financial summary
 
@@ -1323,7 +1352,7 @@ const closingHeight = Math.max(
 
 // Start a new page if the summary needs more room.
 
-if (y + 70 + closingHeight > pageHeight - 25) {
+if (y + 51 + closingHeight > pageHeight - 28) {
 
   pdf.addPage();
 
@@ -1336,13 +1365,15 @@ for (const [label, amount] of summaryRows) {
 
   addInformationRow(
     label,
-    formatStatementMoney(amount)
+    formatStatementMoney(amount),
+    true
   );
 }
 
 addInformationRow(
   "Total transactions",
-  String(snapshot.transaction_count ?? 0)
+  String(snapshot.transaction_count ?? 0),
+  true
 );
 
 y += 5;
@@ -1428,7 +1459,8 @@ if (transactions.length === 0) {
       transaction.description || "Transaction",
 
       (transaction.type || "Transaction")
-        .replace(/_/g, " "),
+  .replace(/_/g, " ")
+  .replace(/\b\w/g, letter => letter.toUpperCase()),
 
       formatStatementMoney(transaction.amount),
 
@@ -1945,27 +1977,20 @@ let selectedStatement = null;
   $("downloadStatementPDF").addEventListener("click", () => {
 
   if (!activeUser) {
-  alert("Diagnostic: No active user.");
-  return;
-}
+if (!activeUser || !selectedStatement) {
 
-if (!selectedStatement) {
-  alert("Diagnostic: No selected statement.");
+  alert("Please reopen your saved statement and try again.");
+
   return;
 }
 
 if (selectedStatement.user_id !== activeUser.id) {
-  alert("Diagnostic: Statement ownership check failed.");
+
+  alert("You are not authorized to download this statement.");
+
   return;
 }
-
-alert(
-  "Diagnostic:\n" +
-  "Balances hidden: " + hideBalances + "\n" +
-  "jsPDF loaded: " + Boolean(window.jspdf?.jsPDF) + "\n" +
-  "AutoTable loaded: " +
-  Boolean(window.jspdf?.jsPDF?.API?.autoTable)
-);
+    
   if (hideBalances) {
 
     $("statementDetailMessage").textContent =
@@ -1997,10 +2022,15 @@ alert(
 
   } catch (error) {
 
-    $("statementDetailMessage").textContent =
-      "Unable to download statement: " + error.message;
+  alert(
+    "Unable to download your statement. " +
+    "Please refresh the page and try again."
+  );
 
-  } finally {
+  $("statementDetailMessage").textContent =
+    "PDF download unsuccessful. Please try again.";
+
+} finally {
 
     downloadButton.textContent = "Download PDF Statement";
 
