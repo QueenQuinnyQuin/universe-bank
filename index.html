@@ -122,7 +122,53 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
     <div class="worlds" id="worldList"></div>
     <p class="muted" id="dashboardMessage" role="status" aria-live="polite"></p>
     </div>
-<section id="cardsPanel" class="hidden"
+
+<section id="transactionsPanel" class="hidden" style="margin-top:24px;">
+
+  <button
+    id="backToAccounts"
+    class="secondary"
+    type="button">
+    ← Back to Accounts
+  </button>
+
+  <h2 style="margin-top:20px;">
+    Transaction History
+  </h2>
+
+  <p id="transactionWorldName"
+     style="color:#D4AF37;">
+  </p>
+
+  <div class="hero" style="margin-top:16px;">
+    <div class="eyebrow">AVAILABLE BALANCE</div>
+    <div class="total" id="transactionBalance">
+      $0.00
+    </div>
+    <div class="muted">Simulated account balance</div>
+  </div>
+
+  <h3 style="margin-top:24px;">
+    Recent Activity
+  </h3>
+
+  <div id="transactionList"
+       style="display:grid;gap:12px;margin-top:16px;">
+  </div>
+
+  <p id="transactionMessage"
+     class="muted"
+     role="status"
+     aria-live="polite">
+  </p>
+
+  <p class="muted" style="margin-top:24px;">
+    SIMULATION ONLY · FICTIONAL FUNDS
+  </p>
+
+</section>
+
+    <section id="cardsPanel" class="hidden"
   style="margin-top:24px;">
 
   <div class="dashboard-top">
@@ -716,10 +762,17 @@ manageMenu.append(historyButton, historyPanel);
   return element;
 }
  
+
 function showBankPage(page) {
-  $("accountsPanel").classList.toggle(
-    "hidden", page !== "accounts"
-  );
+  $("accountsPanel").classList.toggle("hidden", page !== "accounts");
+  $("cardsPanel").classList.toggle("hidden", page !== "cards");
+  $("transactionsPanel").classList.toggle("hidden", page !== "transactions");
+}
+
+$("backToAccounts").addEventListener("click", () => {
+  showBankPage("accounts");
+});
+
 
   $("cardsPanel").classList.toggle(
     "hidden", page !== "cards"
@@ -944,22 +997,34 @@ transactionsButton.textContent = "View Transactions";
 transactionsButton.style.marginTop = "12px";
 
 
+
 transactionsButton.addEventListener("click", async () => {
   const wallet = (wallets || []).find(
     item => item.world_id === world.id
   );
 
+  $("transactionWorldName").textContent = world.world_name;
+
+  $("transactionBalance").textContent =
+    hideBalances ? "••••••" : money(wallet ? wallet.balance : 0);
+
+  $("transactionList").replaceChildren();
+  $("transactionMessage").textContent = "Loading transactions...";
+
+  showBankPage("transactions");
+
+  window.scrollTo(0, 0);
+
   if (!wallet) {
-    alert("No transactions yet for " + world.world_name);
+    $("transactionMessage").textContent =
+      "No transactions yet for this account.";
     return;
   }
-
-  transactionsButton.disabled = true;
 
   try {
     const { data: transactions, error } = await client
       .from("transactions")
-      .select("description, amount, balance_after, category, subcategory, payment_method, created_at, transaction_type")
+      .select("id, description, amount, balance_after, category, subcategory, payment_method, created_at, transaction_type, transaction_status")
       .eq("wallet_id", wallet.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -967,24 +1032,69 @@ transactionsButton.addEventListener("click", async () => {
 
     if (error) throw error;
 
+    $("transactionMessage").textContent = "";
+
     if (!transactions || transactions.length === 0) {
-      alert("No transactions yet for " + world.world_name);
+      $("transactionMessage").textContent =
+        "No transactions yet for this account.";
       return;
     }
 
-    const history = transactions.map(t =>
-      new Date(t.created_at).toLocaleString() + "\n" +
-      (t.description || t.subcategory || "Transaction") + "\n" +
-      "Amount: " + (hideBalances ? "••••••" : money(t.amount)) + "\n" +
-      "Balance: " + (hideBalances ? "••••••" : money(t.balance_after))
-    ).join("\n\n");
+    transactions.forEach(t => {
+      const entry = document.createElement("div");
 
-    alert(world.world_name + "\n\n" + history);
+      entry.style.cssText =
+        "padding:16px;border:1px solid #ffffff25;border-radius:12px;background:#ffffff08;";
+
+      const heading = document.createElement("strong");
+      heading.textContent =
+        t.description || t.subcategory || "Transaction";
+
+      const amount = document.createElement("div");
+      amount.style.cssText =
+        "font-size:20px;font-weight:600;margin-top:8px;color:#8dd9ae;";
+
+      amount.textContent = hideBalances
+        ? "••••••"
+        : (t.transaction_type === "deposit" ? "+" : "") + money(t.amount);
+
+      const details = document.createElement("p");
+      details.className = "muted";
+      details.textContent =
+        new Date(t.created_at).toLocaleString();
+
+      const category = document.createElement("p");
+      category.className = "muted";
+      category.textContent =
+        (t.subcategory || t.category || "Transaction")
+          .replace(/_/g, " ");
+
+      const runningBalance = document.createElement("p");
+      runningBalance.className = "muted";
+      runningBalance.textContent =
+        "Balance after transaction: " +
+        (hideBalances ? "••••••" : money(t.balance_after));
+
+      const status = document.createElement("p");
+      status.style.color = "#D4AF37";
+      status.textContent =
+        "Status: " + t.transaction_status;
+
+      entry.append(
+        heading,
+        amount,
+        details,
+        category,
+        runningBalance,
+        status
+      );
+
+      $("transactionList").appendChild(entry);
+    });
 
   } catch (error) {
-    alert("Unable to load transactions: " + error.message);
-  } finally {
-    transactionsButton.disabled = false;
+    $("transactionMessage").textContent =
+      "Unable to load transactions: " + error.message;
   }
 });
 
