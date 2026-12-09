@@ -937,6 +937,18 @@ const { data: worlds, error: worldError } =
         if (hideBalances) balance.textContent = "••••••";
         card.append(tag, title, balance, note);
         
+const transactionsButton = document.createElement("button");
+transactionsButton.type = "button";
+transactionsButton.className = "secondary";
+transactionsButton.textContent = "View Transactions";
+transactionsButton.style.marginTop = "12px";
+
+transactionsButton.addEventListener("click", () => {
+  alert("Transaction history for " + world.world_name);
+});
+
+card.appendChild(transactionsButton);
+
         const identity = identityMap.get(world.id);
         
 const linkedCard = identity
