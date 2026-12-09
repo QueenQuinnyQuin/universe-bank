@@ -514,6 +514,133 @@ manageButton.addEventListener("click", () => {
   );
 });
 
+const historyButton = document.createElement("button");
+historyButton.type = "button";
+historyButton.className = "secondary";
+historyButton.textContent = "View Card History";
+
+historyButton.setAttribute("aria-expanded", "false");
+
+const historyPanel = document.createElement("div");
+
+historyPanel.style.cssText = `
+  display:none;
+  flex-direction:column;
+  gap:12px;
+  margin-top:12px;
+  padding:14px;
+  border:1px solid ${design.color}55;
+  border-radius:12px;
+  background:#00000020;
+`;
+
+historyPanel.textContent = "Loading card history...";
+
+historyButton.addEventListener("click", async () => {
+  const isOpen = historyPanel.style.display === "flex";
+
+  if (isOpen) {
+    historyPanel.style.display = "none";
+    historyButton.textContent = "View Card History";
+    historyButton.setAttribute("aria-expanded", "false");
+    return;
+  }
+
+  historyPanel.style.display = "flex";
+  historyButton.textContent = "Hide Card History";
+  historyButton.setAttribute("aria-expanded", "true");
+  historyPanel.textContent = "Loading card history...";
+  historyButton.disabled = true;
+
+  try {
+    const { data, error } = await client
+      .from("virtual_cards")
+      .select(`
+        card_number,
+        card_status,
+        card_tier,
+        retirement_reason,
+        created_at,
+        replaced_at
+      `)
+      .eq("account_identity_id", card.account_identity_id)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    historyPanel.replaceChildren();
+
+    const heading = document.createElement("strong");
+    heading.textContent = "Card History";
+    historyPanel.appendChild(heading);
+
+    const reasons = {
+      replacement: "Replacement requested",
+      lost: "Reported lost",
+      stolen: "Reported stolen",
+      expired: "Card expired",
+      tier_upgrade: "Membership upgrade",
+      account_closed: "Account closed"
+    };
+
+    function formatDate(value) {
+      return new Date(value).toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric"
+      });
+    }
+
+    for (const record of data || []) {
+      const entry = document.createElement("div");
+
+      entry.style.cssText = `
+        padding:12px;
+        border:1px solid ${design.color}55;
+        border-radius:10px;
+        font-size:13px;
+        line-height:1.7;
+      `;
+
+      const lines = [
+        "•••• •••• •••• " + record.card_number.slice(-4),
+        "Status: " + record.card_status.toUpperCase(),
+        "Membership: " + record.card_tier.toUpperCase(),
+        "Issued: " + formatDate(record.created_at)
+      ];
+
+      if (record.replaced_at) {
+        lines.push(
+          "Retired: " + formatDate(record.replaced_at)
+        );
+
+        lines.push(
+          "Reason: " +
+          (reasons[record.retirement_reason] || "Not recorded")
+        );
+      }
+
+      for (const line of lines) {
+        const detail = document.createElement("div");
+        detail.textContent = line;
+        entry.appendChild(detail);
+      }
+
+      historyPanel.appendChild(entry);
+    }
+
+    if (!data || data.length === 0) {
+      historyPanel.textContent = "No card history available.";
+    }
+
+  } catch (error) {
+    historyPanel.textContent =
+      "Unable to load card history: " + error.message;
+  } finally {
+    historyButton.disabled = false;
+  }
+});
+
 const managementOptions = [
   { label: "Request Replacement", reason: "replacement" },
   { label: "Report Lost Card", reason: "lost" },
@@ -584,7 +711,8 @@ button.addEventListener("click", async () => {
 
 controls.append(   flipButton, revealButton, lockButton, manageButton );
 element.appendChild(controls);
-element.appendChild(manageMenu);
+manageMenu.append(historyButton, historyPanel);
+  element.appendChild(manageMenu);
   return element;
 }
  
