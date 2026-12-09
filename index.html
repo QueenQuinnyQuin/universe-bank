@@ -301,6 +301,47 @@
       });
 
       card.append(depositButton);
+        
+if (world.world_key === "abundance") {
+  const incomeButton = document.createElement("button");
+
+  incomeButton.type = "button";
+  incomeButton.textContent = "Generate Income";
+
+  incomeButton.addEventListener("click", async () => {
+    incomeButton.disabled = true;
+    incomeButton.textContent = "Generating...";
+
+    $("dashboardMessage").textContent = "";
+
+    try {
+      const { error } = await client.rpc(
+        "generate_abundance_income",
+        {
+          p_idempotency_key: crypto.randomUUID()
+        }
+      );
+
+      if (error) throw error;
+
+      await showDashboard(user);
+
+      $("dashboardMessage").textContent =
+        "Congratulations! New simulated income has arrived!";
+
+    } catch (error) {
+      $("dashboardMessage").textContent =
+        "Income generation failed: " + error.message;
+
+    } finally {
+      incomeButton.disabled = false;
+      incomeButton.textContent = "Generate Income";
+    }
+  });
+
+  card.append(incomeButton);
+}
+
 
         $("worldList").append(card);
       }
