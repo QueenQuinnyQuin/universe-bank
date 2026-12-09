@@ -1959,8 +1959,13 @@ if (selectedStatement.user_id !== activeUser.id) {
   return;
 }
 
-alert("Diagnostic: All initial checks passed.");
-
+alert(
+  "Diagnostic:\n" +
+  "Balances hidden: " + hideBalances + "\n" +
+  "jsPDF loaded: " + Boolean(window.jspdf?.jsPDF) + "\n" +
+  "AutoTable loaded: " +
+  Boolean(window.jspdf?.jsPDF?.API?.autoTable)
+);
   if (hideBalances) {
 
     $("statementDetailMessage").textContent =
