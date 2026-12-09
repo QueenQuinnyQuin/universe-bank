@@ -152,6 +152,51 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
     Recent Activity
   </h3>
 
+<div style="display:grid;gap:12px;margin-top:16px;">
+
+  <label for="transactionSearch">
+    Search Transactions
+  </label>
+
+  <input
+    id="transactionSearch"
+    type="search"
+    placeholder="Search by name, description or amount..."
+    autocomplete="off"
+    style="width:100%;"
+  >
+
+  <label for="transactionCategory">
+    Filter by Category
+  </label>
+
+  <select id="transactionCategory" style="width:100%;">
+    <option value="all">All Transactions</option>
+    <option value="deposits">Deposits</option>
+    <option value="income">Income</option>
+    <option value="rewards">Rewards</option>
+    <option value="shopping">Shopping</option>
+    <option value="bills">Bills</option>
+    <option value="housing">Housing</option>
+    <option value="transportation">Transportation</option>
+    <option value="entertainment">Entertainment</option>
+    <option value="luxury">Luxury</option>
+    <option value="transfers">Transfers</option>
+    <option value="savings">Savings</option>
+    <option value="adjustments">Adjustments</option>
+  </select>
+
+  <button
+    id="clearTransactionFilters"
+    class="secondary"
+    type="button">
+    Clear Filters
+  </button>
+
+  <p id="transactionCount" class="muted"></p>
+
+</div>
+
   <div id="transactionList"
        style="display:grid;gap:12px;margin-top:16px;">
   </div>
@@ -773,6 +818,60 @@ $("backToAccounts").addEventListener("click", () => {
   showBankPage("accounts");
 });
 
+function filterTransactions() {
+  const search = $("transactionSearch").value
+    .trim().toLowerCase();
+
+  const category = $("transactionCategory").value;
+
+  const entries = $("transactionList").children;
+
+  let visibleCount = 0;
+
+  Array.from(entries).forEach(entry => {
+    const matchesCategory =
+      category === "all" ||
+      entry.dataset.category === category;
+
+    const matchesSearch =
+      !search ||
+      (entry.dataset.search || "").includes(search) ||
+      (!hideBalances && (
+        (entry.dataset.amount || "").includes(search) ||
+        (entry.dataset.formattedAmount || "").includes(search)
+      ));
+
+    const visible = matchesCategory && matchesSearch;
+
+    entry.style.display = visible ? "" : "none";
+
+    if (visible) visibleCount++;
+  });
+
+  $("transactionCount").textContent =
+    visibleCount + " of " + entries.length +
+    " loaded transactions";
+
+  $("transactionMessage").textContent =
+    entries.length > 0 && visibleCount === 0
+      ? "No transactions match your filters."
+      : "";
+}
+
+$("transactionSearch").addEventListener(
+  "input", filterTransactions
+);
+
+$("transactionCategory").addEventListener(
+  "change", filterTransactions
+);
+
+$("clearTransactionFilters").addEventListener("click", () => {
+  $("transactionSearch").value = "";
+  $("transactionCategory").value = "all";
+  filterTransactions();
+});
+
 
 $("navHome").addEventListener("click", () => {
   showBankPage("accounts");
@@ -1000,6 +1099,10 @@ transactionsButton.addEventListener("click", async () => {
 
   $("transactionWorldName").textContent = world.world_name;
 
+$("transactionSearch").value = "";
+$("transactionCategory").value = "all";
+$("transactionCount").textContent = "";
+
   $("transactionBalance").textContent =
     hideBalances ? "••••••" : money(wallet ? wallet.balance : 0);
 
@@ -1037,6 +1140,19 @@ transactionsButton.addEventListener("click", async () => {
 
     transactions.forEach(t => {
       const entry = document.createElement("div");
+
+entry.dataset.category = t.category || "uncategorized";
+
+entry.dataset.search = [
+  t.description,
+  t.category,
+  t.subcategory,
+  t.payment_method,
+  t.transaction_status
+].filter(Boolean).join(" ").replace(/_/g, " ").toLowerCase();
+
+entry.dataset.amount = String(t.amount);
+entry.dataset.formattedAmount = money(t.amount);
 
       entry.style.cssText =
         "padding:16px;border:1px solid #ffffff25;border-radius:12px;background:#ffffff08;";
@@ -1086,7 +1202,7 @@ transactionsButton.addEventListener("click", async () => {
 
       $("transactionList").appendChild(entry);
     });
-
+filterTransactions();
   } catch (error) {
     $("transactionMessage").textContent =
       "Unable to load transactions: " + error.message;
