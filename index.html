@@ -78,6 +78,7 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 @media(max-width:650px){body{padding:16px;}main{margin:8px auto;}.worlds{grid-template-columns:1fr;}.panel,.hero,.world{padding:20px;}.brand h1{font-size:20px;}.dashboard-top h2{font-size:23px;}}
 
 #statementsPanel select { width:100%; padding:12px; background:#0d1025; color:white; border:1px solid #76608e; border-radius:9px; font:inherit; }
+  #fundsPanel select {width:100%;padding:14px;background:#0d1025;color:white;border:1px solid #76608e;border-radius:9px;font:inherit;} #fundsPanel .hero {overflow-wrap:anywhere;}
   </style>
 <!-- Universe Bank PDF Statement Libraries -->
 
@@ -132,7 +133,7 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
     <div id="accountsPanel">
     <div class="hero"><div class="hero-top"><span class="eyebrow">TOTAL SIMULATED ASSETS</span><button class="secondary" id="privacyButton" type="button" aria-pressed="false">Hide balances</button></div><div class="total" id="totalBalance">Loading…</div><div class="muted">Across your four worlds · Fictional funds only</div></div>
     <div class="dashboard-top"><h2>Your accounts</h2><button class="secondary" id="refreshButton" type="button">Refresh balances</button></div>
-    <div class="worlds" id="worldList"></div>
+    <button class="primary" id="openFundsCenter" type="button">Deposit &amp; Withdrawal Center</button><div class="worlds" id="worldList"></div>
     <p class="muted" id="dashboardMessage" role="status" aria-live="polite"></p>
     </div>
 
@@ -185,7 +186,7 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 
   <select id="transactionCategory" style="width:100%;">
     <option value="all">All Transactions</option>
-    <option value="deposits">Deposits</option>
+    <option value="deposits">Deposits</option><option value="withdrawals">Withdrawals</option>
     <option value="income">Income</option>
     <option value="rewards">Rewards</option>
     <option value="shopping">Shopping</option>
@@ -418,6 +419,24 @@ button:focus-visible,select:focus-visible,input:focus-visible {outline:2px solid
 
 </section>
     
+<section id="fundsPanel" class="hidden" style="margin-top:24px">
+<button id="fundsBack" class="secondary" type="button">← Back to Accounts</button>
+<h2 style="color:var(--gold)">Deposit &amp; Withdrawal Center</h2>
+<p class="muted">Simulated funds only. No real money.</p>
+<div class="hero" id="fundsEntry">
+<label for="fundsType">Transaction type</label><select id="fundsType"><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option></select>
+<label for="fundsWorld">Banking world</label><select id="fundsWorld"><option value="financial">Universe Financial</option><option value="abundance">Universe Abundance</option><option value="lifestyle">Universe Lifestyle</option><option value="infinite">Universe Infinite</option></select>
+<p id="fundsBalance" class="total"></p><p id="fundsLimit" class="muted"></p>
+<label for="fundsAmount">Amount (USD)</label><input id="fundsAmount" inputmode="decimal" autocomplete="off" placeholder="0.00">
+<div id="fundsPresets" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"></div>
+<label for="fundsNote">Optional note</label><input id="fundsNote" maxlength="250">
+<button id="fundsReview" class="primary" type="button">Review Transaction</button>
+</div>
+<div id="fundsReviewPanel" class="hero hidden"><h3>Review transaction</h3><div id="fundsReviewDetails"></div><p class="muted">Projected balance may change before confirmation. No transaction fee.</p><button id="fundsConfirm" class="primary" type="button">Confirm Transaction</button><button id="fundsEdit" class="secondary" type="button" style="margin-top:12px">Edit Transaction</button></div>
+<div id="fundsReceiptPanel" class="hero hidden"><div class="eyebrow">SIMULATED TRANSACTION RECEIPT</div><h3>Transaction completed</h3><div id="fundsReceiptDetails"></div><p class="muted">No real monetary value. Not valid as proof of funds.</p><button id="fundsDone" class="primary" type="button">Return to Accounts</button><button id="fundsHistory" class="secondary" type="button" style="margin-top:12px">View Transaction History</button></div>
+<p id="fundsMessage" role="status" aria-live="polite"></p>
+</section>
+
 <nav id="bankNavigation" aria-label="Bank navigation"
   style="display:flex; justify-content:space-around;
   gap:6px; flex-wrap:wrap; margin-top:24px;
@@ -2281,6 +2300,9 @@ $("refreshStatements").addEventListener(
 );
   
 function showBankPage(page) {
+  if (fundsPending && activeUser && page !== "funds") return;
+  if (page !== "funds") clearFunds();
+  $("fundsPanel").classList.toggle("hidden", page !== "funds");
   if (page !== "statementDetail") {
   clearStatementDetail();
 }
@@ -2617,6 +2639,7 @@ $("navMore").addEventListener("click", () => {
   });
 
   async function showDashboard(user) {
+    if (!user) return;
     activeUser = user;
     totalText = "Loading…";
     applyPrivacy();
@@ -2687,6 +2710,7 @@ const { data: worlds, error: worldError } =
         await client.from("wallets").select("id, world_id, balance");
       if (walletError) throw walletError;
 
+      if (activeUser?.id !== user.id) return;
       const walletMap = new Map(
         (wallets || []).map(wallet => [wallet.world_id, wallet.balance])
       );
@@ -2877,8 +2901,9 @@ if (!transactions || transactions.length === 0) {
 
       amount.textContent = hideBalances
         ? "••••••"
-        : (t.transaction_type === "deposit" ? "+" : "") + money(t.amount);
+        : (t.transaction_type === "deposit" ? "+" : t.transaction_type === "withdrawal" ? "−" : "") + formatStatementMoney(t.amount);
 
+      if (t.transaction_type === "withdrawal") amount.style.color = "#ffaaaa";
       const details = document.createElement("p");
       details.className = "muted";
       details.textContent =
@@ -2894,7 +2919,7 @@ if (!transactions || transactions.length === 0) {
       runningBalance.className = "muted";
       runningBalance.textContent =
         "Balance after transaction: " +
-        (hideBalances ? "••••••" : money(t.balance_after));
+        (hideBalances ? "••••••" : formatStatementMoney(t.balance_after));
 
       const status = document.createElement("p");
       status.style.color = "#D4AF37";
@@ -3024,74 +3049,14 @@ if (linkedCard) {
       depositButton.type = "button";
       depositButton.textContent = "Deposit";
 
-      depositButton.addEventListener("click", async () => {
-        const rawAmount = prompt(
-          `Enter deposit amount for ${world.world_name} (no commas):`
-        );
+      depositButton.addEventListener("click", () => openFunds("deposit", world.world_key));
+      const withdrawalButton = document.createElement("button");
+      withdrawalButton.type = "button";
+      withdrawalButton.textContent = "Withdraw";
+      withdrawalButton.addEventListener("click", () => openFunds("withdrawal", world.world_key));
+      card.append(depositButton, withdrawalButton);
+      fundsHistoryButtons.set(world.world_key, transactionsButton);
 
-        if (rawAmount === null) return;
-
-        const amount = rawAmount.trim();
-
-        if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
-          $("dashboardMessage").textContent =
-            "Enter a valid amount with up to two decimal places.";
-          return;
-        }
-
-        const parts = amount.split(".");
-        const cents =
-          BigInt(parts[0]) * 100n +
-          BigInt(((parts[1] || "") + "00").slice(0, 2));
-
-        if (cents <= 0n) {
-          $("dashboardMessage").textContent =
-            "Deposit must be greater than zero.";
-          return;
-        }
-
-        if (
-          ["abundance", "infinite"].includes(world.world_key) &&
-          cents < 50000n
-        ) {
-          $("dashboardMessage").textContent =
-            "The minimum deposit for this world is $500.";
-          return;
-        }
-
-        const description =
-          prompt("Deposit description (optional):") || "Simulated deposit";
-
-        depositButton.disabled = true;
-        depositButton.textContent = "Processing...";
-
-        try {
-          const { error } = await client.rpc(
-            "make_simulated_deposit",
-            {
-              p_world_key: world.world_key,
-              p_amount: amount,
-              p_description: description.trim(),
-              p_idempotency_key: crypto.randomUUID()
-            }
-          );
-
-          if (error) throw error;
-
-          await showDashboard(user);
-
-          $("dashboardMessage").textContent =
-            "Your simulated deposit was successful!";
-        } catch (error) {
-          $("dashboardMessage").textContent =
-            "Deposit failed: " + error.message;
-        } finally {
-          depositButton.disabled = false;
-          depositButton.textContent = "Deposit";
-        }
-      });
-
-      card.append(depositButton);
         
 if (world.world_key === "abundance") {
   const incomeButton = document.createElement("button");
@@ -3213,6 +3178,7 @@ card.append(flowLabel, flowSelect);
       $("dashboardMessage").textContent =
         "Your account is connected. Your wallet balances will appear here.";
     } catch (error) {
+      if (activeUser?.id !== user.id) return;
       totalText = "Unavailable";
       applyPrivacy();
       $("worldList").textContent = "Your account is signed in.";
@@ -3233,9 +3199,94 @@ card.append(flowLabel, flowSelect);
     setMode("login");
   });
 
+
+const fundsHistoryButtons = new Map();
+let fundsVersion = 0, fundsPending = false, fundsIntent = null, fundsAccount = null;
+function fundsCents(value) {
+  const m = String(value).match(/^(\d+)(?:\.(\d+))?$/);
+  if (!m || /[1-9]/.test((m[2] || "").slice(2))) throw new Error("Amount must be in whole cents.");
+  return BigInt(m[1])*100n + BigInt(((m[2] || "")+"00").slice(0,2));
+}
+function fundsDecimal(c) { return (c/100n).toString()+"."+(c%100n).toString().padStart(2,"0"); }
+function fundsMoney(c) { return formatStatementMoney(fundsDecimal(c)); }
+function fundsRows(id, rows) {
+  const target=$(id); target.replaceChildren();
+  for (const [label,value] of rows) {
+    const row=document.createElement("p"); const name=document.createElement("span"); name.className="muted"; name.textContent=label+": "; const detail=document.createElement("strong"); detail.textContent=value; row.append(name,detail); target.append(row);
+  }
+}
+function fundsStage(stage) {
+  for(const [id,key] of [["fundsEntry","entry"],["fundsReviewPanel","review"],["fundsReceiptPanel","receipt"]]) $(id).classList.toggle("hidden",stage!==key);
+}
+function clearFunds() {
+  fundsVersion++; fundsPending=false; fundsIntent=null; fundsAccount=null;
+  for(const id of ["fundsAmount","fundsNote"]) $(id).value="";
+  for(const id of ["fundsBalance","fundsLimit","fundsMessage","fundsReviewDetails","fundsReceiptDetails"]) $(id).textContent="";
+  $("fundsConfirm").disabled=false; $("fundsEdit").disabled=false; $("fundsBack").disabled=false;
+  $("fundsConfirm").textContent="Confirm Transaction"; fundsStage("entry");
+}
+async function openFunds(type="deposit",world="financial") {
+  if(!activeUser || fundsPending) return;
+  if(hideBalances){$("dashboardMessage").textContent="Reveal balances before opening the transaction center.";return;}
+  clearFunds(); $("fundsType").value=type; $("fundsWorld").value=world;
+  showBankPage("funds"); window.scrollTo(0,0); await loadFundsBalance();
+}
+async function loadFundsBalance() {
+  const version=++fundsVersion, user=activeUser?.id, world=$("fundsWorld").value;
+  const current=()=>version===fundsVersion && activeUser?.id===user;
+  fundsAccount=null; $("fundsReview").disabled=true; $("fundsBalance").textContent="Loading…"; $("fundsMessage").textContent="";
+  $("fundsPresets").replaceChildren();
+  try {
+    const {data,error}=await client.rpc("get_transaction_center_balance",{p_world_key:world});
+    if(!current()) return; if(error) throw error;
+    fundsAccount=data;
+    $("fundsBalance").textContent=formatStatementMoney(data.available_balance);
+    const minimum=$("fundsType").value==="deposit"?data.minimum_deposit:data.minimum_withdrawal;
+    $("fundsLimit").textContent="Minimum: "+formatStatementMoney(minimum)+" · Account ending "+(data.account_last_four||"Unavailable");
+    for(const n of [500,1000,5000,10000,50000,100000]) {
+      const b=document.createElement("button"); b.type="button"; b.className="secondary"; b.textContent=hideBalances?"Preset "+(n===500?1:[500,1000,5000,10000,50000,100000].indexOf(n)+1):"$"+n.toLocaleString("en-US"); b.onclick=()=>{$("fundsAmount").value=String(n);}; $("fundsPresets").append(b);
+    }
+    $("fundsReview").disabled=false;
+  } catch(e) {if(current()) $("fundsMessage").textContent="Unable to load balance: "+e.message;}
+}
+$("openFundsCenter").onclick=()=>openFunds();
+$("fundsType").onchange=loadFundsBalance; $("fundsWorld").onchange=loadFundsBalance;
+$("fundsBack").onclick=()=>showBankPage("accounts");
+$("fundsReview").onclick=()=>{
+  if(!activeUser || !fundsAccount || fundsPending) return;
+  try {
+    const raw=$("fundsAmount").value.trim(); if(!/^\d+(?:\.\d{1,2})?$/.test(raw)) throw new Error("Enter a positive amount with up to two decimal places, without commas.");
+    const amount=fundsCents(raw), balance=fundsCents(fundsAccount.available_balance), type=$("fundsType").value;
+    const minimum=fundsCents(type==="deposit"?fundsAccount.minimum_deposit:fundsAccount.minimum_withdrawal);
+    if(amount<minimum) throw new Error("Amount is below the minimum for this account.");
+    if(type==="withdrawal" && amount>balance) throw new Error("Insufficient available funds.");
+    fundsIntent={user:activeUser.id,type,world:fundsAccount.world_key,amount:fundsDecimal(amount),note:$("fundsNote").value.trim()||(type==="deposit"?"Manual Deposit":"Manual Withdrawal"),key:crypto.randomUUID(),id:null};
+    fundsRows("fundsReviewDetails",[["Account",fundsAccount.world_name],["Type",type],["Current balance",fundsMoney(balance)],["Amount",fundsMoney(amount)],["Projected balance",fundsMoney(type==="deposit"?balance+amount:balance-amount)],["Note",fundsIntent.note]]);
+    $("fundsMessage").textContent=""; fundsStage("review");
+  }catch(e){$("fundsMessage").textContent=e.message;}
+};
+$("fundsEdit").onclick=()=>{if(!fundsPending){fundsIntent=null;fundsStage("entry");loadFundsBalance();}};
+$("fundsConfirm").onclick=async()=>{
+  const intent=fundsIntent; if(!intent || fundsPending || activeUser?.id!==intent.user) return;
+  const version=fundsVersion; const current=()=>version===fundsVersion && activeUser?.id===intent.user;
+  fundsPending=true; $("fundsConfirm").disabled=true; $("fundsEdit").disabled=true; $("fundsBack").disabled=true;
+  $("fundsMessage").textContent="Processing transaction…";
+  try {
+    if(!intent.id){const {data,error}=await client.rpc("make_simulated_"+intent.type,{p_world_key:intent.world,p_amount:intent.amount,p_description:intent.note,p_idempotency_key:intent.key}); if(!current()) return; if(error) {if(error.code==="P0001") $("fundsEdit").disabled=false; throw error;} if(!data) throw new Error("No transaction reference returned."); intent.id=data;}
+    const {data:r,error}=await client.rpc("get_transaction_receipt",{p_transaction_id:intent.id}); if(!current()) return; if(error) throw error;
+    fundsRows("fundsReceiptDetails",[["Account holder",activeUser.user_metadata?.full_name||"Universe Explorer"],["Account",r.world_name],["Account ending",r.account_last_four||"Unavailable"],["Type",r.transaction_type],["Amount",formatStatementMoney(r.amount)],["Balance after transaction",formatStatementMoney(r.balance_after)],["Note",r.description||""],["Status",r.transaction_status],["Date",new Date(r.created_at).toLocaleString()],["Reference",r.transaction_id],["Currency",r.currency]]);
+    fundsStage("receipt"); $("fundsMessage").textContent="Transaction completed.";
+    await showDashboard(activeUser);
+  }catch(e){if(current()){ $("fundsMessage").textContent=(intent.id?"Transaction recorded; receipt unavailable. ":"Unable to confirm outcome. ")+e.message+" Retry uses the same reference. Check history before starting another transaction."; $("fundsConfirm").textContent="Retry / Retrieve Receipt"; }}
+  finally{if(current()){fundsPending=false;$("fundsConfirm").disabled=false;$("fundsBack").disabled=false;}}
+};
+$("fundsDone").onclick=()=>showBankPage("accounts");
+$("fundsHistory").onclick=()=>{if(fundsPending)return;const b=fundsHistoryButtons.get(fundsIntent?.world);if(b)b.click();else showBankPage("accounts");};
+
   client.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
       activeUser = null;
+      fundsHistoryButtons.clear();
       $("statementWorld").value = "financial";
       
 clearTimeout(transactionSearchTimer);
